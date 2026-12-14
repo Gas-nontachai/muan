@@ -53,7 +53,8 @@
       "url": "https://www.037hddmovie.net/",
       "hosts": [
         "www.037-hdd.com",
-        "www.037hddmovie.net"
+        "www.037hddmovie.net",
+        "www.037-hddmovies.com"
       ],
       "search": {
         "path": "/",
@@ -65,7 +66,8 @@
           "id": "037hdd-hide-ads",
           "hosts": [
             "www.037-hdd.com",
-            "www.037hddmovie.net"
+            "www.037hddmovie.net",
+            "www.037-hddmovies.com"
           ],
           "enabled": true,
           "actions": [
