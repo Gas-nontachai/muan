@@ -20,10 +20,21 @@ class HomePage extends StatefulWidget {
   final SiteSettings settings;
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  State<HomePage> createState() => HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class HomePageState extends State<HomePage> {
+  final _libraryKey = GlobalKey<LibraryPageState>();
+
+  void showFavorites() {
+    setState(() {
+      _tab = 1;
+      _queries[1] = '';
+      _search.clear();
+    });
+    _libraryKey.currentState?.showFavorites();
+  }
+
   final _queries = ['', '', ''];
   final _search = TextEditingController();
   int _tab = 0;
@@ -56,6 +67,7 @@ class _HomePageState extends State<HomePage> {
     final pages = [
       _explore(),
       LibraryPage(
+        key: _libraryKey,
         catalog: widget.catalog,
         settings: widget.settings,
         embedded: true,

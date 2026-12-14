@@ -6,7 +6,6 @@ import '../core/app_shortcuts.dart';
 import '../core/catalog.dart';
 import '../core/settings.dart';
 import 'browser_page.dart';
-import 'library_page.dart';
 
 void recordSiteOpen(Site site, SiteSettings settings) {
   if (!supportsAppShortcuts) return;
@@ -52,12 +51,16 @@ void openSite(
 }
 
 class ShortcutNavigator extends NavigatorObserver {
-  ShortcutNavigator({required this.catalog, required this.settings});
+  ShortcutNavigator({
+    required this.catalog,
+    required this.settings,
+    required this.showFavorites,
+  });
   final Catalog catalog;
   final SiteSettings settings;
   final _ready = Completer<void>();
   final _routes = <Route<dynamic>>[];
-  GlobalKey<LibraryPageState>? _favoritesKey;
+  final VoidCallback showFavorites;
   Future<void> _pending = Future.value();
   bool _disposed = false;
 
@@ -107,30 +110,21 @@ class ShortcutNavigator extends NavigatorObserver {
           nav.popUntil((route) => route.isFirst);
           return;
         }
-        if (site != null) recordSiteOpen(site, settings);
+        if (favorites) {
+          nav.popUntil((route) => route.isFirst);
+          showFavorites();
+          await WidgetsBinding.instance.endOfFrame;
+          return;
+        }
+        recordSiteOpen(site!, settings);
         final existing = _routes
             .where((route) => route.settings.name == action)
             .lastOrNull;
         if (existing != null) {
           nav.popUntil((route) => route == existing);
-          if (favorites) _favoritesKey?.currentState?.showFavorites();
         } else {
           nav.popUntil((route) => route.isFirst);
-          if (favorites) {
-            final key = GlobalKey<LibraryPageState>();
-            _favoritesKey = key;
-            nav.push(
-              MaterialPageRoute<void>(
-                settings: const RouteSettings(name: 'action:favorites'),
-                builder: (_) =>
-                    LibraryPage(key: key, catalog: catalog, settings: settings),
-              ),
-            );
-          } else {
-            nav.push(
-              siteRoute(site: site!, catalog: catalog, settings: settings),
-            );
-          }
+          nav.push(siteRoute(site: site, catalog: catalog, settings: settings));
         }
         await WidgetsBinding.instance.endOfFrame;
       })

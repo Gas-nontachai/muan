@@ -39,6 +39,7 @@ class MainApp extends StatefulWidget {
 
 class _MainAppState extends State<MainApp> {
   final link = TvRemoteLink.instance;
+  final _homeKey = GlobalKey<HomePageState>();
   late final ShortcutNavigator _shortcutNavigator;
   late final AppShortcuts _shortcuts;
 
@@ -48,6 +49,7 @@ class _MainAppState extends State<MainApp> {
     _shortcutNavigator = ShortcutNavigator(
       catalog: widget.catalog,
       settings: widget.settings,
+      showFavorites: () => _homeKey.currentState?.showFavorites(),
     );
     _shortcuts = AppShortcuts(
       catalog: widget.catalog,
@@ -169,7 +171,11 @@ class _MainAppState extends State<MainApp> {
             const ActivateIntent(),
       },
       theme: buildTheme(isTv: link.isTv),
-      home: HomePage(catalog: widget.catalog, settings: widget.settings),
+      home: HomePage(
+        key: _homeKey,
+        catalog: widget.catalog,
+        settings: widget.settings,
+      ),
     );
   }
 }

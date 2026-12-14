@@ -77,12 +77,14 @@ void main() {
   late ShortcutNavigator shortcuts;
   late _WebPlatform web;
   late GlobalKey<NavigatorState> key;
+  late GlobalKey<HomePageState> homeKey;
 
   setUp(() async {
     TvRemoteLink.instance.isTv = false;
     SharedPreferences.setMockInitialValues({'block_ads_enabled': false});
     prefs = await SharedPreferences.getInstance();
     key = GlobalKey<NavigatorState>();
+    homeKey = GlobalKey<HomePageState>();
     web = _WebPlatform();
     InAppWebViewPlatform.instance = web;
   });
@@ -92,7 +94,11 @@ void main() {
 
   void initialize() {
     settings = SiteSettings(prefs);
-    shortcuts = ShortcutNavigator(catalog: catalog, settings: settings);
+    shortcuts = ShortcutNavigator(
+      catalog: catalog,
+      settings: settings,
+      showFavorites: () => homeKey.currentState?.showFavorites(),
+    );
   }
 
   Future<void> mount(WidgetTester tester, {Widget? home}) async {
@@ -110,7 +116,9 @@ void main() {
       MaterialApp(
         navigatorKey: key,
         navigatorObservers: [shortcuts, remoteRoutes],
-        home: home ?? const Scaffold(body: Text('Home')),
+        home:
+            home ??
+            HomePage(key: homeKey, catalog: catalog, settings: settings),
       ),
     );
   }
@@ -138,10 +146,18 @@ void main() {
       initialize();
       final pending = shortcuts.handle('action:favorites');
       await mount(tester);
-      expect(find.byType(LibraryPage), findsNothing);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        0,
+      );
       shortcuts.ready();
       await settle(tester);
       await pending;
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        1,
+      );
+      expect(key.currentState!.canPop(), isFalse);
       expect(find.text('ยังไม่มีรายการโปรด'), findsOneWidget);
       final original = tester.state<LibraryPageState>(find.byType(LibraryPage));
       await tester.tap(find.text('ดูภายหลัง'));
@@ -194,7 +210,7 @@ void main() {
       final invalid = shortcuts.handle('website:removed-site');
       await settle(tester);
       await invalid;
-      expect(find.text('Home'), findsOneWidget);
+      expect(find.byType(HomePage), findsOneWidget);
       expect(find.byType(BrowserPage), findsNothing);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
@@ -206,7 +222,7 @@ void main() {
       initialize();
       await mount(
         tester,
-        home: HomePage(catalog: catalog, settings: settings),
+        home: HomePage(key: homeKey, catalog: catalog, settings: settings),
       );
       shortcuts.ready();
       final site = catalog.sites.first;
