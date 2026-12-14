@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muan/src/core/tv_remote.dart';
 import 'package:muan/src/pages/tv_remote_page.dart';
@@ -92,7 +91,21 @@ void main() {
     await tester.tap(find.text('เปิดการตั้งค่าสิทธิ์'));
     await tester.pump();
     expect(calls, contains('openSettings'));
+    expect(find.text('อนุญาตเพื่อค้นหา TV'), findsOneWidget);
     expect(calls, isNot(contains('discover')));
+    expect(tester.takeException(), isNull);
+    await close(tester);
+  });
+  testWidgets('device card fits landscape with large text', (tester) async {
+    link.devices = [
+      {'name': 'Muan MiTV-MOSR4', 'host': '192.168.1.40', 'port': 47831},
+    ];
+    await open(tester);
+    tester.view.physicalSize = const Size(812, 375);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pump();
+    expect(find.text('Muan MiTV-MOSR4'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await close(tester);
   });
