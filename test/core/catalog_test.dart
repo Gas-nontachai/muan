@@ -251,6 +251,26 @@ void main() {
     expect(d('intent://foo'), NavDecision.openExternal);
   });
 
+  test('037 search form destination stays in-app', () {
+    final catalog = Catalog.parse(source);
+    expect(
+      decideNavigation(
+        Uri.parse('https://www.037-hddmovies.com/?s=test'),
+        catalog,
+        siteId: '037hdd',
+      ),
+      NavDecision.allowInApp,
+    );
+    expect(
+      decideNavigation(
+        Uri.parse('https://www.037-hddmovies.com.evil.example/?s=test'),
+        catalog,
+        siteId: '037hdd',
+      ),
+      NavDecision.openExternal,
+    );
+  });
+
   test('YouTube account verification and return stay in-app', () {
     final c = Catalog.parse(source);
     final signIn = Uri.https('accounts.google.com', '/ServiceLogin', {

@@ -6,6 +6,11 @@ Historical summaries below are based on changes between Git tags, not device-tes
 
 ## [Unreleased]
 
+## [1.2.5]
+
+### Fixed
+- Keep 037HDD search results in the app when the website uses its new domain.
+
 ## [1.2.4]
 
 ### Added
