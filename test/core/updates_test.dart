@@ -199,7 +199,7 @@ void main() {
                         'v1.3.0',
                         apkUrl,
                         changes: const [
-                          ReleaseChanges('v1.3.0', '- Latest fixes'),
+                          ReleaseChanges('v1.3.0', 'Fixed\n- Latest fixes'),
                           ReleaseChanges('v1.2.0', '- Earlier fixes'),
                         ],
                       ),
@@ -215,11 +215,12 @@ void main() {
       await tester.tap(find.text('Check'));
       await tester.pumpAndSettle();
       expect(find.text('Update available'), findsOneWidget);
-      expect(find.text('- Latest fixes'), findsOneWidget);
-      expect(find.text('- Earlier fixes'), findsNothing);
+      expect(find.text('v1.0.0 → v1.3.0'), findsOneWidget);
+      expect(find.text('Fixed\n• Latest fixes'), findsOneWidget);
+      expect(find.text('• Earlier fixes'), findsNothing);
       await tester.tap(find.text('v1.2.0'));
       await tester.pumpAndSettle();
-      expect(find.text('- Earlier fixes'), findsOneWidget);
+      expect(find.text('• Earlier fixes'), findsOneWidget);
       await tester.ensureVisible(find.text('Download'));
       await tester.tap(find.text('Download'));
       await tester.pumpAndSettle();
@@ -270,6 +271,39 @@ void main() {
       }
     },
   );
+
+  testWidgets('download dialog shows compact indeterminate progress', (
+    tester,
+  ) async {
+    final path = Completer<String?>();
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('mv/app'),
+      (_) => path.future,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('mv/app'),
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: UpdateDownloadDialog(update: AppUpdate('v1.0.1', apkUrl)),
+      ),
+    );
+    expect(find.text('Downloading update'), findsOneWidget);
+    expect(find.text('v1.0.1'), findsOneWidget);
+    expect(find.text('0.0 MB'), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
+    final progress = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(progress.value, isNull);
+    expect(progress.semanticsLabel, 'Update download');
+    await tester.pumpWidget(const SizedBox.shrink());
+    path.complete(null);
+    await tester.pump();
+  });
 
   test('selects the TV APK only for TV devices', () {
     final data = release('1.0.1');

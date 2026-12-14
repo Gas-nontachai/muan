@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../theme/theme.dart';
 import 'tv_remote.dart';
 
 Future<String?> installedVersion() =>
@@ -189,6 +190,38 @@ Future<AppUpdate?> fetchUpdate(
   }
 }
 
+AlertDialog _updateDialog({
+  required String title,
+  required Widget content,
+  required List<Widget> actions,
+}) => AlertDialog(
+  scrollable: true,
+  backgroundColor: Palette.appSurface,
+  surfaceTintColor: Colors.transparent,
+  insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+  titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+  contentPadding: const EdgeInsets.fromLTRB(20, 3, 20, 0),
+  actionsPadding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+  actionsOverflowButtonSpacing: 4,
+  titleTextStyle: const TextStyle(
+    fontSize: 20,
+    fontWeight: FontWeight.w600,
+    color: Palette.appText,
+    height: 1.25,
+    fontFamily: Design.fontFamily,
+  ),
+  title: Text(title),
+  content: SizedBox(width: 296, child: content),
+  actions: actions,
+);
+
+const _versionStyle = TextStyle(
+  fontSize: 12,
+  color: Palette.appTextMuted,
+  height: 1.4,
+);
+
 class UpdateAvailableDialog extends StatelessWidget {
   const UpdateAvailableDialog({
     super.key,
@@ -198,72 +231,131 @@ class UpdateAvailableDialog extends StatelessWidget {
   final String installed;
   final AppUpdate update;
 
-  Widget _notes(ReleaseChanges changes) => Text(
-    changes.text.isEmpty
+  Widget _notes(ReleaseChanges changes) {
+    final text = changes.text.isEmpty
         ? 'No change details provided for this version.'
-        : changes.text,
-  );
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: const Text('Update available'),
-    content: SizedBox(
-      width: 440,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        : changes.text;
+    final lines = text.split('\n');
+    final heading = RegExp(
+      r'^(Added|Changed|Deprecated|Removed|Fixed|Security)$',
+      caseSensitive: false,
+    );
+    return Text.rich(
+      TextSpan(
         children: [
-          Text('Installed: $installed\nLatest: ${update.tag}'),
-          const SizedBox(height: 20),
-          Text("What's new", style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          for (final changes in update.changes)
-            if (changes.tag == update.tag) ...[
-              Text(changes.tag, style: Theme.of(context).textTheme.titleSmall),
-              const SizedBox(height: 8),
-              _notes(changes),
-            ] else
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: Text(changes.tag),
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: _notes(changes),
-                  ),
-                ],
-              ),
-          if (update.changes.isEmpty)
-            const Text('No change details provided for this version.'),
-          if (update.historyIncomplete) ...[
-            const SizedBox(height: 12),
-            const Text(
-              'Some earlier releases may be missing. View release history for more details.',
+          for (var i = 0; i < lines.length; i++)
+            TextSpan(
+              text:
+                  '${i == 0 ? '' : '\n'}${lines[i].startsWith('- ') ? '• ${lines[i].substring(2)}' : lines[i]}',
+              style: heading.hasMatch(lines[i].trim())
+                  ? const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Palette.appText,
+                    )
+                  : null,
             ),
-          ],
-          TextButton(
-            onPressed: () async {
-              try {
-                final opened = await launchUrl(
-                  Uri.parse('https://github.com/Gas-nontachai/muan/releases'),
-                  mode: LaunchMode.externalApplication,
-                );
-                if (!opened) throw StateError('Could not open release history');
-              } catch (_) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Could not open release history'),
-                    ),
-                  );
-                }
-              }
-            },
-            child: const Text('View release history'),
-          ),
         ],
       ),
+      style: const TextStyle(
+        fontSize: 12,
+        height: 1.5,
+        color: Palette.appTextMuted,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => _updateDialog(
+    title: 'Update available',
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${installed.startsWith('v') ? installed : 'v$installed'} → ${update.tag}',
+          style: _versionStyle,
+        ),
+        const SizedBox(height: 15),
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: (MediaQuery.sizeOf(context).height * .3).clamp(
+              0.0,
+              170.0,
+            ),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  "What's new",
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 5),
+                for (final changes in update.changes)
+                  if (changes.tag == update.tag)
+                    _notes(changes)
+                  else
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: Text(
+                        changes.tag,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: _notes(changes),
+                        ),
+                      ],
+                    ),
+                if (update.changes.isEmpty)
+                  _notes(const ReleaseChanges('', '')),
+                if (update.historyIncomplete) ...[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Some earlier releases may be missing. View release history for more details.',
+                    style: _versionStyle,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 9),
+        TextButton(
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(0, 40),
+            alignment: Alignment.centerLeft,
+            foregroundColor: Palette.appTextMuted,
+            textStyle: const TextStyle(
+              fontSize: 11,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+          onPressed: () async {
+            try {
+              final opened = await launchUrl(
+                Uri.parse('https://github.com/Gas-nontachai/muan/releases'),
+                mode: LaunchMode.externalApplication,
+              );
+              if (!opened) throw StateError('Could not open release history');
+            } catch (_) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Could not open release history'),
+                  ),
+                );
+              }
+            }
+          },
+          child: const Text('View release history'),
+        ),
+      ],
     ),
     actions: [
       TextButton(
@@ -470,23 +562,37 @@ class _UpdateDownloadDialogState extends State<UpdateDownloadDialog> {
     final progress = _total > 0 ? (_received / _total).clamp(0.0, 1.0) : null;
     return PopScope(
       canPop: !_busy,
-      child: AlertDialog(
-        scrollable: true,
-        title: Text(_ready ? 'Ready to install' : 'Downloading update'),
+      child: _updateDialog(
+        title: _ready ? 'Ready to install' : 'Downloading update',
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.update.tag),
+            Text(widget.update.tag, style: _versionStyle),
             if (!_ready) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               LinearProgressIndicator(
                 value: _error == null ? progress : 0,
                 semanticsLabel: 'Update download',
+                minHeight: 4,
+                borderRadius: BorderRadius.circular(99),
+                backgroundColor: Palette.appSurfaceActive,
               ),
-              const SizedBox(height: 8),
-              Text(
-                '${(_received / 1048576).toStringAsFixed(1)} MB${progress == null ? '' : ' / ${(_total / 1048576).toStringAsFixed(1)} MB (${(progress * 100).floor()}%)'}',
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${(_received / 1048576).toStringAsFixed(1)} MB${progress == null ? '' : ' / ${(_total / 1048576).toStringAsFixed(1)} MB'}',
+                      style: _versionStyle,
+                    ),
+                  ),
+                  if (progress != null)
+                    Text(
+                      '${(progress * 100).floor()}%',
+                      style: _versionStyle.copyWith(color: Palette.appText),
+                    ),
+                ],
               ),
             ],
             if (_message != null) Text(_message!),
