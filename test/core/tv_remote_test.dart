@@ -10,6 +10,48 @@ void main() {
   final catalog = Catalog.parse(
     File('assets/catalog/websites.json').readAsStringSync(),
   );
+  test('phone startup does not request TV permissions', () async {
+    final calls = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(TvRemoteLink.channel, (call) async {
+      calls.add(call.method);
+      return {'isTv': false};
+    });
+    final link = TvRemoteLink();
+    addTearDown(() {
+      link.dispose();
+      messenger.setMockMethodCallHandler(TvRemoteLink.channel, null);
+    });
+    await link.initialize();
+    expect(calls, ['info']);
+  });
+
+  test('discovery waits for permission and can retry after denial', () async {
+    final calls = <String>[];
+    var allowed = false;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(TvRemoteLink.channel, (call) async {
+      calls.add(call.method);
+      return call.method == 'permission' ? allowed : null;
+    });
+    final link = TvRemoteLink();
+    addTearDown(() {
+      link.dispose();
+      messenger.setMockMethodCallHandler(TvRemoteLink.channel, null);
+    });
+    await expectLater(link.discover(), throwsFormatException);
+    expect(link.permissionDenied, true);
+    expect(calls, ['permission']);
+    await link.openSettings();
+    expect(calls.last, 'openSettings');
+    calls.clear();
+    allowed = true;
+    await link.discover();
+    expect(link.permissionDenied, false);
+    expect(calls, ['permission', 'discover']);
+  });
   test(
     'only HTTPS catalog URLs without embedded credentials can open on TV',
     () {

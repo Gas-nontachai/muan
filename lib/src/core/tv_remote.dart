@@ -59,6 +59,7 @@ class TvRemoteLink extends ChangeNotifier {
   bool cursor = true;
   bool browserOpen = false;
   bool busy = false;
+  bool permissionDenied = false;
   String? error;
   String? fingerprint;
   String? host;
@@ -120,11 +121,17 @@ class TvRemoteLink extends ChangeNotifier {
 
   Future<bool> permission() async {
     final allowed = await channel.invokeMethod<bool>('permission') == true;
+    permissionDenied = !allowed;
+    notifyListeners();
     if (!allowed) {
-      throw const FormatException('กรุณาอนุญาตการเข้าถึงเครือข่ายใน Settings');
+      throw const FormatException(
+        'อนุญาตสิทธิ์อุปกรณ์ใกล้เคียงเพื่อค้นหาและเชื่อมต่อ TV บน Wi-Fi เดียวกัน แล้วกดค้นหาอีกครั้ง',
+      );
     }
     return allowed;
   }
+
+  Future<void> openSettings() => channel.invokeMethod<void>('openSettings');
 
   Future<void> discover() async {
     await permission();

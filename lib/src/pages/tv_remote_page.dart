@@ -236,6 +236,11 @@ class _TvRemotePageState extends State<TvRemotePage> {
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Text(message, semanticsLabel: message),
             ),
+          if (link.permissionDenied)
+            OutlinedButton(
+              onPressed: _working ? null : () => _run(link.openSettings),
+              child: const Text('เปิดการตั้งค่าสิทธิ์'),
+            ),
           if (link.isTv) ...[
             const Text(
               'เปิดแอปบนมือถือ แล้วเลือก “เชื่อมต่อ TV”',
