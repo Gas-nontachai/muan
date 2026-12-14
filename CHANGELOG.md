@@ -6,6 +6,15 @@ Historical summaries below are based on changes between Git tags, not device-tes
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-14
+
+### Changed
+- Make discovered TVs the primary connection option, with device cards, search feedback, retry guidance and collapsible manual IP entry.
+
+### Fixed
+- Request nearby-device access when using TV connection on Android 17, including builds targeting an older Android SDK, and offer a shortcut to permission settings when access is denied.
+- Prevent website icons from flickering while typing a search query on Explore, while keeping live filtering in Favorites and History.
+
 ## [1.2.5]
 
 ### Fixed
