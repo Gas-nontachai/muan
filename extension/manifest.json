@@ -39,7 +39,9 @@
         "https://www.037-hdd.com/*",
         "http://www.037-hdd.com/*",
         "https://www.037hddmovie.net/*",
-        "http://www.037hddmovie.net/*"
+        "http://www.037hddmovie.net/*",
+        "https://www.037-hddmovies.com/*",
+        "http://www.037-hddmovies.com/*"
       ],
       "css": [
         "rules/037hdd.css"
