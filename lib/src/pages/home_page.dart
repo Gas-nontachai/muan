@@ -103,7 +103,11 @@ class HomePageState extends State<HomePage> {
             contentPadding: const EdgeInsets.symmetric(horizontal: 20),
           ),
           onChanged: (value) {
-            setState(() => _queries[_tab] = value);
+            if (_tab == 0) {
+              _queries[0] = value;
+            } else {
+              setState(() => _queries[_tab] = value);
+            }
           },
           textInputAction: TextInputAction.search,
           onSubmitted: (_) {

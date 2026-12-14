@@ -2,7 +2,9 @@ package com.nonthachai.muan
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
@@ -80,12 +82,17 @@ class TvRemote(private val activity: Activity, private val channel: MethodChanne
             when (call.method) {
                 "info" -> result.success(mapOf("isTv" to isTv))
                 "permission" -> {
-                    if (Build.VERSION.SDK_INT >= 37 && activity.applicationInfo.targetSdkVersion >= 37 &&
+                    if (Build.VERSION.SDK_INT >= 37 &&
                         activity.checkSelfPermission("android.permission.ACCESS_LOCAL_NETWORK") != PackageManager.PERMISSION_GRANTED) {
                         check(permissionResult == null) { "Permission request in progress" }
                         permissionResult = result
                         activity.requestPermissions(arrayOf("android.permission.ACCESS_LOCAL_NETWORK"), 731)
                     } else result.success(true)
+                }
+                "openSettings" -> {
+                    activity.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${activity.packageName}")))
+                    result.success(null)
                 }
                 "start" -> {
                     check(isTv); enabled = true; start()
