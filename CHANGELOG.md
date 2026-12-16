@@ -6,6 +6,19 @@ Historical summaries below are based on changes between Git tags, not device-tes
 
 ## [Unreleased]
 
+## [1.2.7] - 2026-12-16
+
+### Added
+- Add a final Explore card for Google web search, with HTTPS search results opening inside Muan.
+- Receive shared web links through Android's Share menu, including YouTube short links and playback timestamps.
+- Support Android's Open with menu and default browser selection for web links, upgrading incoming HTTP links to HTTPS.
+
+### Changed
+- Improve the in-app update dialog layout and version display.
+
+### Fixed
+- Map the Google search shortcut to the bundled web icon so catalog icon validation passes in CI and release builds retain the icon.
+
 ## [1.2.6] - 2026-12-14
 
 ### Changed
