@@ -128,6 +128,23 @@
     },
     {
       "matches": [
+        "https://www.google.com/*",
+        "http://www.google.com/*",
+        "https://google.com/*",
+        "http://google.com/*",
+        "https://www.google.co.th/*",
+        "http://www.google.co.th/*",
+        "https://google.co.th/*",
+        "http://google.co.th/*"
+      ],
+      "css": [
+        "rules/google.css"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
         "https://*/*",
         "http://*/*"
       ],

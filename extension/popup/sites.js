@@ -66,5 +66,13 @@ const websites = [
     "categories": [
       "เพลง"
     ]
+  },
+  {
+    "name": "ค้นหาเว็บ",
+    "url": "https://www.google.com/",
+    "mark": "G",
+    "categories": [
+      "ค้นหา"
+    ]
   }
 ];

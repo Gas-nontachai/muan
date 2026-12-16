@@ -233,6 +233,27 @@
       },
       "enabled": true,
       "rules": []
+    },
+    {
+      "id": "google",
+      "name": "ค้นหาเว็บ",
+      "categories": [
+        "ค้นหา"
+      ],
+      "mark": "G",
+      "url": "https://www.google.com/",
+      "hosts": [
+        "www.google.com",
+        "google.com",
+        "www.google.co.th",
+        "google.co.th"
+      ],
+      "search": {
+        "path": "/search",
+        "queryKey": "q"
+      },
+      "enabled": true,
+      "rules": []
     }
   ],
   "globalRules": [
