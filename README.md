@@ -37,6 +37,10 @@
 
 > Playback, search and blocking behavior depend on website and device compatibility. Background playback still needs extended real-device validation.
 
+On Android, use **Share → Muan** in YouTube or another app to open a shared HTTPS link.
+YouTube short links keep their video and timestamp; other websites open in Muan's web browser.
+If the shared text contains several links, Muan opens the first valid HTTPS link.
+
 ## Get Muan
 
 Download the latest package from [GitHub Releases](https://github.com/Gas-nontachai/muan/releases/latest).
