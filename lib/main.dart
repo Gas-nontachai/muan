@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'src/core/catalog.dart';
 import 'src/core/ad_blocking.dart';
 import 'src/core/settings.dart';
+import 'src/core/shared_links.dart';
 import 'src/core/app_shortcuts.dart';
 import 'src/core/tv_remote.dart';
 import 'src/pages/home_page.dart';
@@ -42,6 +43,7 @@ class _MainAppState extends State<MainApp> {
   final _homeKey = GlobalKey<HomePageState>();
   late final ShortcutNavigator _shortcutNavigator;
   late final AppShortcuts _shortcuts;
+  late final SharedLinks _sharedLinks;
 
   @override
   void initState() {
@@ -57,12 +59,14 @@ class _MainAppState extends State<MainApp> {
       enabled: supportsAppShortcuts,
       onAction: (action) => unawaited(_shortcutNavigator.handle(action)),
     );
+    _sharedLinks = SharedLinks(onText: _openSharedText);
     unawaited(_shortcuts.initialize());
     link.onCommand = _command;
     link.onPairRequest = _approve;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _shortcutNavigator.ready();
+      unawaited(_sharedLinks.initialize());
       if (mounted && widget.settings.blockAdsEnabled) {
         unawaited(AdGuardEngine.instance.ensureReady());
       }
@@ -71,11 +75,43 @@ class _MainAppState extends State<MainApp> {
 
   @override
   void dispose() {
+    _sharedLinks.dispose();
     _shortcuts.dispose();
     _shortcutNavigator.dispose();
     link.onCommand = null;
     link.onPairRequest = null;
     super.dispose();
+  }
+
+  Future<void> _openSharedText(String text) async {
+    if (!mounted) return;
+    final nav = link.navigatorKey.currentState;
+    if (nav == null) return;
+    final uri = sharedLink(text);
+    if (uri == null) {
+      ScaffoldMessenger.of(nav.context).showSnackBar(
+        const SnackBar(
+          content: Text('ไม่พบลิงก์ HTTPS ที่เปิดได้ในข้อความนี้'),
+        ),
+      );
+      return;
+    }
+    final site =
+        widget.catalog.sites
+            .where((s) => s.hosts.contains(uri.host))
+            .firstOrNull ??
+        widget.catalog.sites.firstWhere((s) => s.id == 'google');
+    nav.popUntil((route) => route.isFirst);
+    recordSiteOpen(site, widget.settings);
+    nav.push(
+      siteRoute(
+        site: site,
+        catalog: widget.catalog,
+        settings: widget.settings,
+        initialUrl: uri,
+      ),
+    );
+    await WidgetsBinding.instance.endOfFrame;
   }
 
   Future<bool> _approve(Map<String, dynamic> data) async {

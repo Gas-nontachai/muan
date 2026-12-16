@@ -18,6 +18,24 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var shareChannel: MethodChannel? = null
+    private val sharedTexts = java.util.ArrayDeque<String>()
+
+    private fun receiveShare(intent: Intent) {
+        val text = when {
+            intent.action == Intent.ACTION_SEND && intent.type == "text/plain" ->
+                intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            intent.action == Intent.ACTION_VIEW && intent.data?.scheme in setOf("http", "https") ->
+                intent.dataString
+            else -> null
+        } ?: return
+        if (text.length > 32768) return
+        sharedTexts.addLast(text)
+        intent.removeExtra(Intent.EXTRA_TEXT)
+        if (intent.action == Intent.ACTION_VIEW) intent.data = null
+        shareChannel?.invokeMethod("available", null)
+    }
+
     private var remote: TvRemote? = null
     private var tvInput: TvInput? = null
     private var fullscreen = false
@@ -32,6 +50,7 @@ class MainActivity : FlutterActivity() {
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        receiveShare(intent)
         if (intent.action == MediaPlayback.ACTION_AUDIO) media?.audioMode()
     }
 
@@ -51,6 +70,13 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
+        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mv/share").also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method == "take") result.success(sharedTexts.pollFirst())
+                else result.notImplemented()
+            }
+        }
+        receiveShare(intent)
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mv/remote")
         remote = TvRemote(this, channel)
         tvInput = TvInput(this, channel)

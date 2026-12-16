@@ -18,6 +18,7 @@ void main() {
       'YouTube',
       'YouTube Music',
       'Spotify',
+      'ค้นหาเว็บ',
     ]);
     expect(c.sites.map((s) => s.id).toSet().length, c.sites.length);
     expect(c.sites.every((s) => s.url.scheme == 'https'), isTrue);
@@ -30,8 +31,45 @@ void main() {
       ['วิดีโอ'],
       ['เพลง'],
       ['เพลง'],
+      ['ค้นหา'],
     ]);
   });
+
+  test(
+    'Google is last and opens HTTPS search results in-app only for its session',
+    () {
+      final catalog = Catalog.parse(source);
+      final google = catalog.sites.last;
+      expect(google.id, 'google');
+      expect(google.url.toString(), 'https://www.google.com/');
+      expect(
+        buildSearchUri(google, 'แมว & dog').queryParameters['q'],
+        'แมว & dog',
+      );
+      final result = Uri.parse('https://example.org/article');
+      expect(
+        decideNavigation(result, catalog, siteId: 'google'),
+        NavDecision.allowInApp,
+      );
+      expect(
+        decideNavigation(result, catalog, siteId: 'youtube'),
+        NavDecision.openExternal,
+      );
+      expect(decideNavigation(result, catalog), NavDecision.openExternal);
+      for (final url in [
+        'http://example.org/',
+        'javascript:alert(1)',
+        'intent://example.org/',
+        'https://user@example.org/',
+        'https:example.org',
+      ]) {
+        expect(
+          decideNavigation(Uri.parse(url), catalog, siteId: 'google'),
+          NavDecision.openExternal,
+        );
+      }
+    },
+  );
 
   test('Spotify search encodes a single path segment and allows login only over HTTPS', () {
     final catalog = Catalog.parse(source);

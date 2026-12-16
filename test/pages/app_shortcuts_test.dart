@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muan/main.dart';
+import 'package:muan/src/core/shared_links.dart';
 import 'package:muan/src/core/catalog.dart';
 import 'package:muan/src/core/settings.dart';
 import 'package:muan/src/core/tv_remote.dart';
@@ -139,6 +141,62 @@ void main() {
             as Map<String, dynamic>)['websiteUsage']
         as Map<String, dynamic>;
   }
+
+  testWidgets('shared links open their site on startup and while running', (
+    tester,
+  ) async {
+    initialize();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? pending = 'ดูคลิป https://youtu.be/abc?t=42';
+    messenger.setMockMethodCallHandler(SharedLinks.channel, (_) async {
+      final text = pending;
+      pending = null;
+      return text;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SharedLinks.channel, null),
+    );
+    await tester.runAsync(
+      () => Future.wait([
+        rootBundle.loadString('assets/runtime/rule_runtime.js'),
+        rootBundle.loadString('assets/runtime/media_runtime.js'),
+      ]),
+    );
+    await tester.pumpWidget(MainApp(catalog: catalog, settings: settings));
+    await settle(tester);
+    var browser = tester.widget<BrowserPage>(find.byType(BrowserPage));
+    expect(browser.site.id, 'youtube');
+    expect(browser.initialUrl!.queryParameters, {'t': '42', 'v': 'abc'});
+    pending = 'https://example.org/article';
+    await messenger.handlePlatformMessage(
+      'mv/share',
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('available'),
+      ),
+      (_) {},
+    );
+    await settle(tester);
+    browser = tester.widget<BrowserPage>(find.byType(BrowserPage));
+    expect(browser.site.id, 'google');
+    expect(browser.initialUrl.toString(), 'https://example.org/article');
+    pending = 'ข้อความไม่มีลิงก์';
+    await messenger.handlePlatformMessage(
+      'mv/share',
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('available'),
+      ),
+      (_) {},
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.text('ไม่พบลิงก์ HTTPS ที่เปิดได้ในข้อความนี้'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets(
     'cold action waits for navigation and Favorites reuses its page',

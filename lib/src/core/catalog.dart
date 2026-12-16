@@ -258,7 +258,7 @@ String buildRuleScript(
 
 enum NavDecision { allowInApp, openExternal }
 
-/// HTTPS catalog and sign-in pages stay in the app; Spotify OAuth is site-scoped.
+/// HTTPS catalog/sign-in pages stay in-app; Google browsing is site-scoped.
 NavDecision decideNavigation(Uri uri, Catalog catalog, {String? siteId}) {
   const signInHosts = {
     'accounts.google.com',
@@ -285,7 +285,8 @@ NavDecision decideNavigation(Uri uri, Catalog catalog, {String? siteId}) {
                   uri.path.startsWith('/checkpoint/'))));
   final inApp =
       uri.scheme == 'https' &&
-      (catalog.isAllowedHost(uri.host) ||
+      ((siteId == 'google' && uri.host.isNotEmpty && uri.userInfo.isEmpty) ||
+          catalog.isAllowedHost(uri.host) ||
           signInHosts.contains(uri.host) ||
           spotifySignIn);
   return inApp ? NavDecision.allowInApp : NavDecision.openExternal;

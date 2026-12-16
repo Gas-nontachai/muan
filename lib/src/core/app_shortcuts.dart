@@ -101,5 +101,6 @@ class AppShortcuts with WidgetsBindingObserver {
     'youtube': 'shortcut_youtube',
     'youtube-music': 'shortcut_youtube_music',
     'spotify': 'shortcut_spotify',
+    'google': 'shortcut_web',
   };
 }
