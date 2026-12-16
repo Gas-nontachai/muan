@@ -27,7 +27,6 @@ void main() {
     );
     for (final text in [
       'hello',
-      'http://example.org',
       'intent://video',
       'javascript:alert(1)',
       'https://user@example.org',
@@ -38,6 +37,10 @@ void main() {
     ]) {
       expect(sharedLink(text), isNull, reason: text);
     }
+    expect(
+      sharedLink('http://example.org/article?q=1')!.toString(),
+      'https://example.org/article?q=1',
+    );
     expect(sharedLink('x' * 32769), isNull);
   });
 

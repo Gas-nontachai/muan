@@ -3,22 +3,24 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Shares can contain a title before the URL. Open the first safe HTTPS link.
+/// Extract a web link from shared text or an Open with URL; prefer HTTPS.
 Uri? sharedLink(String text) {
   if (text.length > 32768) return null;
   for (final match in RegExp(
-    r'''https://[^\s<>"\u0000-\u001f]+''',
+    r'''https?://[^\s<>"\u0000-\u001f]+''',
     caseSensitive: false,
   ).allMatches(text)) {
     final raw = match.group(0)!.replaceFirst(RegExp(r'[.,!;\u3002]+$'), '');
-    final uri = Uri.tryParse(raw);
+    var uri = Uri.tryParse(raw);
     if (raw.length > 8192 ||
         uri == null ||
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
-        uri.port != 443) {
+        uri.port != (uri.scheme == 'http' ? 80 : 443)) {
       continue;
     }
+    // HTTP entry links are upgraded because the app requires encrypted traffic.
+    if (uri.scheme == 'http') uri = uri.replace(scheme: 'https', port: 443);
     if (uri.host == 'youtu.be' || uri.host == 'www.youtu.be') {
       if (uri.pathSegments.length != 1 || uri.pathSegments.first.isEmpty) {
         continue;

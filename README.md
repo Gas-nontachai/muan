@@ -39,7 +39,10 @@
 
 On Android, use **Share → Muan** in YouTube or another app to open a shared HTTPS link.
 YouTube short links keep their video and timestamp; other websites open in Muan's web browser.
-If the shared text contains several links, Muan opens the first valid HTTPS link.
+If the shared text contains several links, Muan opens the first valid web link.
+Muan also handles **Open with** for web URLs and can be selected in Android's default browser settings.
+Whether Android shows a chooser depends on existing defaults and verified app links (such as YouTube).
+HTTP entry links are upgraded to HTTPS; sites that only support HTTP will not load.
 
 ## Get Muan
 

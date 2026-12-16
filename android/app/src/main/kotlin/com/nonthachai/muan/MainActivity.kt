@@ -22,11 +22,17 @@ class MainActivity : FlutterActivity() {
     private val sharedTexts = java.util.ArrayDeque<String>()
 
     private fun receiveShare(intent: Intent) {
-        if (intent.action != Intent.ACTION_SEND || intent.type != "text/plain") return
-        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return
+        val text = when {
+            intent.action == Intent.ACTION_SEND && intent.type == "text/plain" ->
+                intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            intent.action == Intent.ACTION_VIEW && intent.data?.scheme in setOf("http", "https") ->
+                intent.dataString
+            else -> null
+        } ?: return
         if (text.length > 32768) return
         sharedTexts.addLast(text)
         intent.removeExtra(Intent.EXTRA_TEXT)
+        if (intent.action == Intent.ACTION_VIEW) intent.data = null
         shareChannel?.invokeMethod("available", null)
     }
 
