@@ -6,6 +6,23 @@ Historical summaries below are based on changes between Git tags, not device-tes
 
 ## [Unreleased]
 
+## [1.2.8] - 2026-12-18
+
+### Added
+- Filter Explore websites by category and show compact category labels on site cards.
+- Pull down to refresh web pages on Android and iOS.
+- Open Favorites and Watch Later from a dedicated save button, with saved-state indicators.
+
+### Changed
+- Refresh Explore with a Muan header and a separate search field.
+- Edit search terms directly on the search screen and combine source tabs with browser tools in one row.
+- Keep Back and Home in consistent top positions, with bottom web navigation controls on mobile.
+- Move less-used browser commands into a single tools menu.
+
+### Fixed
+- Remove the unused leading inset from scrollable search tabs.
+- Reuse the existing Android activity when opening incoming links, including while using picture-in-picture.
+
 ## [1.2.7] - 2026-12-16
 
 ### Added
