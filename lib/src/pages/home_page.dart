@@ -333,20 +333,64 @@ class HomePageState extends State<HomePage> {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              if (widget.settings.favicon(site.id)
-                                  case final icon?)
-                                Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Image.memory(
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  32,
+                                  16,
+                                  12,
+                                ),
+                                child: switch (widget.settings.favicon(
+                                  site.id,
+                                )) {
+                                  final icon? => Image.memory(
                                     icon,
                                     fit: BoxFit.contain,
                                     cacheWidth: 256,
                                     errorBuilder: (_, _, _) =>
                                         _siteMark(site.mark),
                                   ),
-                                )
-                              else
-                                _siteMark(site.mark),
+                                  null => _siteMark(site.mark),
+                                },
+                              ),
+                              if (site.categories.isNotEmpty)
+                                Positioned(
+                                  top: 8,
+                                  right: 8,
+                                  left: 8,
+                                  child: Align(
+                                    alignment: Alignment.topRight,
+                                    child: Tooltip(
+                                      message: site.categories.join(' · '),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Palette.appBackground,
+                                          border: Border.all(
+                                            color: Palette.border,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          site.categories.join(' · '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 10,
+                                            height: 1.2,
+                                            fontWeight: FontWeight.w500,
+                                            color: Palette.appTextMuted,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -357,15 +401,6 @@ class HomePageState extends State<HomePage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      Text(
-                        site.categories.join(', '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Palette.appTextMuted,
-                        ),
                       ),
                     ],
                   ),
