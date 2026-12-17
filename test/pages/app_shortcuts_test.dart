@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../support/fake_pull_to_refresh.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -19,6 +21,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _WebPlatform extends InAppWebViewPlatform {
   final views = <_WebView>[];
+  FakePullToRefresh? pull;
+  @override
+  PlatformPullToRefreshController createPlatformPullToRefreshController(
+    PlatformPullToRefreshControllerCreationParams params,
+  ) {
+    return pull = FakePullToRefresh(params);
+  }
+
   @override
   PlatformInAppWebViewWidget createPlatformInAppWebViewWidget(
     PlatformInAppWebViewWidgetCreationParams params,
@@ -32,13 +42,14 @@ class _WebPlatform extends InAppWebViewPlatform {
 
 class _WebView extends PlatformInAppWebViewWidget {
   _WebView(super.params) : super.implementation();
+  final nativeController = _Controller();
   InAppWebViewController? controller;
   bool disposed = false;
   @override
   Widget build(BuildContext context) {
     if (controller == null) {
       controller = controllerFromPlatform<InAppWebViewController>(
-        _Controller(),
+        nativeController,
       );
       params.onWebViewCreated?.call(controller!);
       WidgetsBinding.instance.addPostFrameCallback(
@@ -58,6 +69,12 @@ class _WebView extends PlatformInAppWebViewWidget {
 }
 
 class _Controller extends PlatformInAppWebViewController {
+  int reloads = 0;
+  @override
+  Future<void> reload() async {
+    reloads++;
+  }
+
   _Controller()
     : super.implementation(
         const PlatformInAppWebViewControllerCreationParams(id: 1),
@@ -141,6 +158,51 @@ void main() {
             as Map<String, dynamic>)['websiteUsage']
         as Map<String, dynamic>;
   }
+
+  testWidgets('compact browser exposes save sheet and refresh completes', (
+    tester,
+  ) async {
+    initialize();
+    await mount(
+      tester,
+      home: BrowserPage(
+        compact: true,
+        site: catalog.sites.first,
+        catalog: catalog,
+        settings: settings,
+      ),
+    );
+    await settle(tester);
+    expect(find.byTooltip('Refresh'), findsNothing);
+    await tester.tap(find.byTooltip('บันทึกหน้านี้'));
+    await tester.pumpAndSettle();
+    expect(find.text('รายการโปรด'), findsOneWidget);
+    expect(find.text('ดูภายหลัง'), findsOneWidget);
+    key.currentState!.pop();
+    await tester.pumpAndSettle();
+    final view = web.views.last;
+    expect(view.params.pullToRefreshController, isNotNull);
+    final before = web.pull!.ends;
+    web.pull!.onRefresh!();
+    await tester.pump();
+    expect(view.nativeController.reloads, 1);
+    view.params.onProgressChanged!(view.controller!, 100);
+    await tester.pump();
+    expect(web.pull!.ends, greaterThan(before));
+    view.params.onReceivedError!(
+      view.controller!,
+      WebResourceRequest(
+        url: WebUri('https://example.com'),
+        isForMainFrame: true,
+      ),
+      WebResourceError(
+        type: WebResourceErrorType.TIMEOUT,
+        description: 'timeout',
+      ),
+    );
+    await tester.pump();
+    expect(web.pull!.ends, greaterThan(before + 1));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('shared links open their site on startup and while running', (
     tester,

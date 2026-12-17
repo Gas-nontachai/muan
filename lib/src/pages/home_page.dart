@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/catalog.dart';
 import '../core/settings.dart';
+import '../core/shared_links.dart';
 import '../widgets/adguard_status.dart';
 import '../core/updates.dart';
 import '../core/tv_remote.dart';
@@ -37,13 +38,16 @@ class HomePageState extends State<HomePage> {
 
   final _queries = ['', '', ''];
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   int _tab = 0;
   int? _focusedSite;
+  String? _category;
 
   @override
   void dispose() {
     widget.settings.faviconRevision.removeListener(_refreshFavicons);
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -83,36 +87,71 @@ class HomePageState extends State<HomePage> {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 76,
-        title: TextField(
-          key: const ValueKey('unified-search'),
-          controller: _search,
-          decoration: InputDecoration(
-            hintText: _tab == 0
-                ? 'ค้นหาหนังและซีรีส์'
-                : _tab == 1
-                ? 'ค้นหาในรายการบันทึก'
-                : 'ค้นหาในประวัติ',
-            prefixIcon: IconButton(
-              tooltip: 'ค้นหาจากเว็บไซต์',
-              icon: const Icon(Icons.search),
-              onPressed: () {
-                FocusScope.of(context).unfocus();
-                _startSearch();
+        title: Text.rich(
+          TextSpan(
+            children: [
+              const TextSpan(text: 'muan'),
+              TextSpan(
+                text: '.',
+                style: TextStyle(color: Palette.iconBackground),
+              ),
+            ],
+          ),
+          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(72),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: TextField(
+              key: const ValueKey('unified-search'),
+              controller: _search,
+              focusNode: _searchFocus,
+              decoration: InputDecoration(
+                hintText: _tab == 0
+                    ? 'ค้นหาหรือวางลิงก์'
+                    : _tab == 1
+                    ? 'ค้นหาในรายการบันทึก'
+                    : 'ค้นหาในประวัติ',
+                prefixIcon: IconButton(
+                  tooltip: 'ค้นหาจากเว็บไซต์',
+                  icon: const Icon(Icons.search),
+                  onPressed: () {
+                    FocusScope.of(context).unfocus();
+                    _startSearch();
+                  },
+                ),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _search,
+                  builder: (context, value, _) => value.text.isEmpty
+                      ? const SizedBox.shrink()
+                      : IconButton(
+                          tooltip: 'ล้างข้อความ',
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            setState(() {
+                              _search.clear();
+                              _queries[_tab] = '';
+                            });
+                            _searchFocus.requestFocus();
+                          },
+                        ),
+                ),
+              ),
+              onChanged: (value) {
+                if (_tab == 0) {
+                  _queries[0] = value;
+                } else {
+                  setState(() => _queries[_tab] = value);
+                }
+              },
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) {
+                if (_tab == 0) _startSearch();
               },
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
           ),
-          onChanged: (value) {
-            if (_tab == 0) {
-              _queries[0] = value;
-            } else {
-              setState(() => _queries[_tab] = value);
-            }
-          },
-          textInputAction: TextInputAction.search,
-          onSubmitted: (_) {
-            if (_tab == 0) _startSearch();
-          },
         ),
         actions: [
           IconButton(
@@ -204,123 +243,140 @@ class HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _explore() => GridView.builder(
-    padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
-    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: TvRemoteLink.instance.isTv ? 4 : 3,
-      crossAxisSpacing: 14,
-      mainAxisSpacing: 18,
-      childAspectRatio: TvRemoteLink.instance.isTv ? 1.15 : .82,
-    ),
-    itemCount: widget.catalog.sites.length,
-    itemBuilder: (context, index) {
-      final site = widget.catalog.sites[index];
-      return Semantics(
-        button: true,
-        label: '${site.name}, ${site.url.host}',
-        child: InkWell(
-          autofocus: TvRemoteLink.instance.isTv && index == 0,
-          onFocusChange: (focused) {
-            if (TvRemoteLink.instance.isTv && mounted) {
-              setState(
-                () => _focusedSite = focused
-                    ? index
-                    : _focusedSite == index
-                    ? null
-                    : _focusedSite,
-              );
-            }
-          },
-          key: ValueKey('site-${site.id}'),
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => openSite(
-            context,
-            site: site,
-            catalog: widget.catalog,
-            settings: widget.settings,
-            countVisit: true,
-          ),
-          child: Column(
+  Widget _explore() {
+    final categories = widget.catalog.sites.expand((s) => s.categories).toSet();
+    final sites = widget.catalog.sites
+        .where((s) => _category == null || s.categories.contains(_category))
+        .toList();
+    return Column(
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
             children: [
-              Expanded(
-                child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: Palette.appSurface,
-                    border: Border.all(
-                      color: _focusedSite == index
-                          ? Colors.white
-                          : Palette.appTextMuted,
-                      width: _focusedSite == index ? 4 : 1.5,
+              for (final category in [null, ...categories])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(category ?? 'ทั้งหมด'),
+                    selected: _category == category,
+                    selectedColor: Palette.iconBackground,
+                    labelStyle: TextStyle(
+                      color: _category == category
+                          ? Palette.appBackground
+                          : Palette.appText,
                     ),
-                    borderRadius: BorderRadius.circular(14),
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() {
+                      _category = category;
+                      _focusedSite = null;
+                    }),
                   ),
-                  alignment: Alignment.center,
-                  child: Stack(
-                    fit: StackFit.expand,
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: GridView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: TvRemoteLink.instance.isTv ? 4 : 3,
+              crossAxisSpacing: 14,
+              mainAxisSpacing: 18,
+              childAspectRatio: TvRemoteLink.instance.isTv ? 1.15 : .82,
+            ),
+            itemCount: sites.length,
+            itemBuilder: (context, index) {
+              final site = sites[index];
+              return Semantics(
+                button: true,
+                label: '${site.name}, ${site.url.host}',
+                child: InkWell(
+                  autofocus: TvRemoteLink.instance.isTv && index == 0,
+                  onFocusChange: (focused) {
+                    if (TvRemoteLink.instance.isTv && mounted) {
+                      setState(
+                        () => _focusedSite = focused
+                            ? index
+                            : _focusedSite == index
+                            ? null
+                            : _focusedSite,
+                      );
+                    }
+                  },
+                  key: ValueKey('site-${site.id}'),
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => openSite(
+                    context,
+                    site: site,
+                    catalog: widget.catalog,
+                    settings: widget.settings,
+                    countVisit: true,
+                  ),
+                  child: Column(
                     children: [
-                      if (widget.settings.favicon(site.id) case final icon?)
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Image.memory(
-                            icon,
-                            fit: BoxFit.contain,
-                            cacheWidth: 256,
-                            errorBuilder: (_, _, _) => _siteMark(site.mark),
-                          ),
-                        )
-                      else
-                        _siteMark(site.mark),
-                      Positioned(
-                        top: 5,
-                        right: 5,
-                        child: DecoratedBox(
+                      Expanded(
+                        child: Container(
+                          width: double.infinity,
                           decoration: BoxDecoration(
-                            color: Palette.appSurfaceActive,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 3,
+                            color: Palette.appSurface,
+                            border: Border.all(
+                              color: _focusedSite == index
+                                  ? Colors.white
+                                  : Colors.transparent,
+                              width: _focusedSite == index ? 4 : 1.5,
                             ),
-                            child: Text(
-                              site.categories.join(', '),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                            borderRadius: BorderRadius.circular(14),
                           ),
+                          alignment: Alignment.center,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (widget.settings.favicon(site.id)
+                                  case final icon?)
+                                Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Image.memory(
+                                    icon,
+                                    fit: BoxFit.contain,
+                                    cacheWidth: 256,
+                                    errorBuilder: (_, _, _) =>
+                                        _siteMark(site.mark),
+                                  ),
+                                )
+                              else
+                                _siteMark(site.mark),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        site.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        site.categories.join(', '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Palette.appTextMuted,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                site.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              Text(
-                site.url.host,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: Palette.appTextMuted,
-                ),
-              ),
-            ],
+              );
+            },
           ),
         ),
-      );
-    },
-  );
+      ],
+    );
+  }
 
   Widget _siteMark(String mark) => Center(
     child: Text(
@@ -336,8 +392,26 @@ class HomePageState extends State<HomePage> {
   );
 
   void _startSearch() {
+    if (_tab != 0) return;
     final query = _search.text.trim();
     if (query.isEmpty) return;
+    final uri = sharedLink(query);
+    if (uri != null) {
+      final site =
+          widget.catalog.sites
+              .where((site) => site.hosts.contains(uri.host))
+              .firstOrNull ??
+          widget.catalog.sites.firstWhere((site) => site.id == 'google');
+      openSite(
+        context,
+        site: site,
+        catalog: widget.catalog,
+        settings: widget.settings,
+        initialUrl: uri,
+        countVisit: true,
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => SearchPage(

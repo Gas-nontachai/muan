@@ -1,4 +1,7 @@
 import 'dart:io';
+
+import '../support/fake_pull_to_refresh.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -16,6 +19,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _WebPlatform extends InAppWebViewPlatform {
   final views = <_WebView>[];
+  FakePullToRefresh? pull;
+  @override
+  PlatformPullToRefreshController createPlatformPullToRefreshController(
+    PlatformPullToRefreshControllerCreationParams params,
+  ) {
+    return pull = FakePullToRefresh(params);
+  }
+
   @override
   PlatformInAppWebViewWidget createPlatformInAppWebViewWidget(
     PlatformInAppWebViewWidgetCreationParams params,
@@ -278,7 +289,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(platform.views, hasLength(1));
-        await tester.tap(find.byTooltip('เปิดบน TV'));
+        await tester.tap(find.byTooltip('เครื่องมือเว็บ'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('เปิดบน TV'));
         await tester.pumpAndSettle();
         expect(platform.views.first.disposed, accepted);
         expect(mediaCalls.contains("detach"), accepted);

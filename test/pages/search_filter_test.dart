@@ -8,6 +8,37 @@ import 'package:muan/src/pages/search_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('search accepts edits and ignores blank submissions', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await SiteSettings.load();
+    await settings.setSearchSites({});
+    final catalog = Catalog.parse(
+      File('assets/catalog/websites.json').readAsStringSync(),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SearchPage(
+          catalog: catalog,
+          settings: settings,
+          query: 'original',
+        ),
+      ),
+    );
+    final input = find.byKey(const ValueKey('search-query'));
+    expect(tester.widget<TextField>(input).controller!.text, 'original');
+    await tester.enterText(input, 'new query');
+    await tester.tap(find.byTooltip('ค้นหา'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.enterText(input, '   ');
+    await tester.tap(find.byTooltip('ค้นหา'));
+    await tester.pump();
+    expect(find.text('เลือกเว็บเพื่อค้นหา'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('multi-category sites appear once and match either category', (
     tester,
   ) async {
@@ -22,7 +53,7 @@ void main() {
         home: SearchPage(catalog: catalog, settings: settings, query: 'test'),
       ),
     );
-    await tester.tap(find.byTooltip('Filter'));
+    await tester.tap(find.byTooltip('เลือกแหล่งค้นหา'));
     await tester.pumpAndSettle();
     expect(find.text('หนัง/ซีรี่ย์'), findsNothing);
     expect(find.text('Spotify'), findsOneWidget);
