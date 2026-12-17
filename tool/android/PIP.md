@@ -57,6 +57,27 @@ Run parser/checker tests without a device:
 python3 -m unittest tool.tests.test_check_pip -v
 ```
 
+## Shared links while in PiP
+
+`MainActivity` uses `singleTask` so incoming `ACTION_SEND` and `ACTION_VIEW`
+requests return to the existing playback activity through `onNewIntent()`.
+The shared-link route replaces the previous browser page, whose media owner
+is detached when it is popped.
+
+On a connected device, start playback and enter PiP. Record
+`adb -s SERIAL shell dumpsys activity activities`, share a different HTTPS link
+to Muan, and record the same dump again. Verify that the original MainActivity
+record is reused, only one MainActivity exists for the tested package, and its
+task is no longer pinned. Visually confirm that the new link opens once in full
+screen and the old media stops, including its audio.
+
+Repeat with Open with (`ACTION_VIEW`), multiple consecutive shares, a cold app
+launch, and an app running in the background without PiP. Check Back navigation,
+returning from another app, re-entering PiP, and the audio-only PiP action.
+These checks require a device; parser tests alone cannot verify activity reuse
+or audible playback. The shared-link PiP scenario has not yet been verified on
+a device.
+
 ## Remaining investigation
 
 The request callback hypothesis was tested and did not explain this device's

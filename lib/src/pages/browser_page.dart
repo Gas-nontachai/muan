@@ -8,6 +8,8 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/catalog.dart';
+import '../core/browsing_data.dart';
+import '../theme/theme.dart';
 import '../core/ad_blocking.dart';
 import '../core/browser_protection.dart';
 import '../core/settings.dart';
@@ -15,6 +17,7 @@ import '../core/media_playback.dart';
 import '../core/tv_remote.dart';
 import 'tv_remote_page.dart';
 import '../widgets/adguard_controls.dart';
+import '../widgets/browser_navigation_buttons.dart';
 import '../widgets/adguard_status.dart';
 
 enum BrowserLoadState { loading, loaded, failed }
@@ -26,10 +29,14 @@ class BrowserPage extends StatefulWidget {
     required this.catalog,
     required this.settings,
     this.initialUrl,
+    this.compact = false,
+    this.toolbarTitle,
     this.onLoadStateChanged,
     this.loadTimeout,
     this.adGuardEngine,
   });
+  final bool compact;
+  final Widget? toolbarTitle;
   final Site site;
   final Catalog catalog;
   final SiteSettings settings;
@@ -54,6 +61,75 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
   }
 
   InAppWebViewController? _controller;
+  late final PullToRefreshController? _pullToRefresh =
+      !kIsWeb &&
+          !TvRemoteLink.instance.isTv &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS)
+      ? PullToRefreshController(onRefresh: _refreshPage)
+      : null;
+
+  Future<void> _refreshPage() async {
+    if (_controller == null || _playingOnTv) {
+      await _pullToRefresh?.endRefreshing();
+      return;
+    }
+    setState(() => _error = null);
+    try {
+      await _controller!.reload();
+    } catch (_) {
+      await _pullToRefresh?.endRefreshing();
+      if (mounted) setState(() => _error = 'โหลดหน้าเว็บใหม่ไม่สำเร็จ');
+    }
+  }
+
+  bool _isSaved(String collection) {
+    final uri = _currentUrl ?? widget.initialUrl ?? widget.site.url;
+    return widget.settings.browsing
+        .savedPages(collection)
+        .any(
+          (page) =>
+              page.siteId == widget.site.id &&
+              page.identityUrl == normalizeIdentityUrl(uri),
+        );
+  }
+
+  Future<void> _showSaveOptions() async {
+    final collection = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final entry in const {
+              'favorite': 'รายการโปรด',
+              'watchLater': 'ดูภายหลัง',
+            }.entries)
+              ListTile(
+                leading: Icon(
+                  entry.key == 'favorite'
+                      ? Icons.favorite_border
+                      : Icons.watch_later_outlined,
+                ),
+                title: Text(entry.value),
+                subtitle: Text(
+                  _isSaved(entry.key)
+                      ? 'บันทึกแล้ว · แตะเพื่อนำออก'
+                      : 'แตะเพื่อเพิ่ม',
+                ),
+                trailing: _isSaved(entry.key)
+                    ? const Icon(Icons.check)
+                    : const Icon(Icons.add),
+                onTap: () => Navigator.pop(context, entry.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (collection != null && mounted) await _saveCurrentPage(collection);
+  }
+
   UserScript? _script;
   UserScript? _adguardScript;
   int _webRevision = 0;
@@ -128,6 +204,7 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
   PageRoute<dynamic>? _route;
   Uri? _resumeUrl;
   bool _playingOnTv = false;
+  bool _fullscreen = false;
 
   @override
   void didChangeDependencies() {
@@ -270,6 +347,16 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
     super.dispose();
   }
 
+  Future<void> _goBack() async {
+    final controller = _controller;
+    if (controller != null && await controller.canGoBack()) {
+      await controller.goBack();
+    } else if (mounted) {
+      _preparationGeneration++;
+      Navigator.of(context).pop();
+    }
+  }
+
   Future<void> _refreshNavState() async {
     final c = _controller;
     if (c == null) return;
@@ -300,16 +387,12 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final c = _controller;
-        if (c != null && await c.canGoBack()) {
-          await c.goBack();
-        } else if (context.mounted) {
-          _preparationGeneration++;
-          Navigator.of(context).pop();
-        }
+        await _goBack();
       },
       child: Scaffold(
-        bottomNavigationBar: TvRemoteLink.instance.isTv
+        bottomNavigationBar: MediaPlayback.instance.value || _fullscreen
+            ? null
+            : TvRemoteLink.instance.isTv
             ? SafeArea(
                 child: Row(
                   children: [
@@ -335,91 +418,152 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
                   ],
                 ),
               )
-            : null,
+            : SafeArea(
+                top: false,
+                child: SizedBox(
+                  height: 48,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextButton.icon(
+                          onPressed: _canGoBack
+                              ? () => _controller?.goBack()
+                              : null,
+                          icon: const Icon(Icons.arrow_back, size: 20),
+                          label: const Text('ย้อนกลับ'),
+                        ),
+                      ),
+                      Expanded(
+                        child: TextButton.icon(
+                          onPressed: _canGoForward
+                              ? () => _controller?.goForward()
+                              : null,
+                          icon: const Icon(Icons.arrow_forward, size: 20),
+                          label: const Text('เดินหน้า'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
         appBar: MediaPlayback.instance.value
             ? null
             : AppBar(
-                title: Text(widget.site.name),
-                actions: [
-                  if (TvRemoteLink.instance.isTv)
-                    IconButton(
-                      tooltip: 'สลับเคอร์เซอร์ / เลือกปุ่ม (Menu บนรีโมต)',
-                      icon: const Icon(Icons.mouse_outlined),
-                      onPressed: () =>
-                          TvRemoteLink.instance.input({'action': 'cursor'}),
-                    )
-                  else
-                    IconButton(
-                      tooltip: _playingOnTv ? 'ควบคุม TV' : 'เปิดบน TV',
-                      icon: const Icon(Icons.tv),
-                      onPressed: _playingOnTv
-                          ? () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const TvRemotePage(),
-                              ),
-                            )
-                          : _sendToTv,
+                primary: !widget.compact,
+                automaticallyImplyLeading: false,
+                leadingWidth: widget.compact
+                    ? null
+                    : BrowserNavigationButtons.width,
+                leading: widget.compact
+                    ? null
+                    : BrowserNavigationButtons(
+                        onBack: _goBack,
+                        onHome: () {
+                          _preparationGeneration++;
+                          Navigator.of(context)
+                              .popUntil((route) => route.isFirst);
+                        },
+                      ),
+                toolbarHeight: widget.compact ? 48 : kToolbarHeight,
+                titleSpacing: widget.toolbarTitle == null ? null : 0,
+                title:
+                    widget.toolbarTitle ??
+                    Text(
+                      widget.site.name,
+                      style: widget.compact
+                          ? const TextStyle(fontSize: 13)
+                          : null,
                     ),
+                actions: [
                   IconButton(
-                    tooltip: 'Back',
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: _canGoBack ? () => _controller?.goBack() : null,
-                  ),
-                  IconButton(
-                    tooltip: 'Forward',
-                    icon: const Icon(Icons.arrow_forward),
-                    onPressed: _canGoForward
-                        ? () => _controller?.goForward()
-                        : null,
-                  ),
-                  IconButton(
-                    tooltip: 'Refresh',
-                    icon: const Icon(Icons.refresh),
-                    onPressed: () {
-                      setState(() => _error = null);
-                      _controller?.reload();
-                    },
-                  ),
-                  IconButton(
-                    tooltip: 'Home',
-                    icon: const Icon(Icons.home),
-                    onPressed: () {
-                      _preparationGeneration++;
-                      Navigator.of(context).popUntil((route) => route.isFirst);
-                    },
+                    tooltip: 'บันทึกหน้านี้',
+                    icon: Icon(
+                      _isSaved('favorite') || _isSaved('watchLater')
+                          ? Icons.bookmark
+                          : Icons.bookmark_border,
+                      color: _isSaved('favorite') || _isSaved('watchLater')
+                          ? Palette.iconBackground
+                          : null,
+                    ),
+                    onPressed: _showSaveOptions,
                   ),
                   PopupMenuButton<String>(
-                    tooltip: 'Save page',
-                    icon: const Icon(Icons.bookmark_add_outlined),
+                    tooltip: 'เครื่องมือเว็บ',
+                    icon: const Icon(Icons.more_horiz),
                     onSelected: (value) {
-                      if (value == 'adguard') {
+                      if (value == 'refresh') {
+                        _refreshPage();
+                      } else if (value == 'home') {
+                        _preparationGeneration++;
+                        Navigator.of(context)
+                            .popUntil((route) => route.isFirst);
+                      } else if (value == 'back') {
+                        _controller?.goBack();
+                      } else if (value == 'forward') {
+                        _controller?.goForward();
+                      } else if (value == 'tv') {
+                        if (_playingOnTv) {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const TvRemotePage(),
+                            ),
+                          );
+                        } else {
+                          _sendToTv();
+                        }
+                      } else if (value == 'external') {
+                        final uri =
+                            _currentUrl ?? widget.initialUrl ?? widget.site.url;
+                        _openExternal(uri);
+                      } else if (value == 'cursor') {
+                        TvRemoteLink.instance.input({'action': 'cursor'});
+                      } else if (value == 'adguard') {
                         _showAdGuard();
                       } else {
                         _saveCurrentPage(value);
                       }
                     },
-                    itemBuilder: (_) => const [
+                    itemBuilder: (_) => [
+                      ...[
+                        const PopupMenuItem(
+                          value: 'refresh',
+                          child: Text('รีเฟรช'),
+                        ),
+                        PopupMenuItem(
+                          value: 'back',
+                          enabled: _canGoBack,
+                          child: const Text('ย้อนกลับในเว็บ'),
+                        ),
+                        PopupMenuItem(
+                          value: 'forward',
+                          enabled: _canGoForward,
+                          child: const Text('เดินหน้า'),
+                        ),
+                        PopupMenuItem(
+                          value: TvRemoteLink.instance.isTv ? 'cursor' : 'tv',
+                          child: Text(
+                            TvRemoteLink.instance.isTv
+                                ? 'สลับเคอร์เซอร์'
+                                : _playingOnTv
+                                ? 'ควบคุม TV'
+                                : 'เปิดบน TV',
+                          ),
+                        ),
+                        const PopupMenuItem(
+                          value: 'external',
+                          child: Text('เปิดในเบราว์เซอร์ภายนอก'),
+                        ),
+                      ],
                       PopupMenuItem(
                         value: 'adguard',
                         child: Text('AdGuard และกฎเฉพาะเว็บ'),
                       ),
-                      PopupMenuItem(
-                        value: 'favorite',
-                        child: Text('รายการโปรด'),
-                      ),
-                      PopupMenuItem(
-                        value: 'watchLater',
-                        child: Text('ดูภายหลัง'),
-                      ),
+                      if (!widget.compact)
+                        const PopupMenuItem(
+                          value: 'home',
+                          child: Text('กลับหน้าหลัก'),
+                        ),
                     ],
-                  ),
-                  IconButton(
-                    tooltip: 'Open in external browser',
-                    icon: const Icon(Icons.open_in_browser),
-                    onPressed: () async {
-                      final url = await _controller?.getUrl();
-                      if (url != null) await _openExternal(url.uriValue);
-                    },
                   ),
                 ],
                 bottom: _progress < 1
@@ -470,6 +614,7 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
             : Stack(
                 children: [
                   InAppWebView(
+                    pullToRefreshController: _pullToRefresh,
                     key: ValueKey(_webRevision),
                     initialUrlRequest: URLRequest(
                       url: WebUri.uri(
@@ -489,6 +634,7 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
                       script,
                     ]),
                     initialSettings: InAppWebViewSettings(
+                      useHybridComposition: true,
                       useShouldInterceptRequest: true,
                       useOnRenderProcessGone: true,
                       javaScriptEnabled: true,
@@ -584,6 +730,7 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
                       if (timeout != null) {
                         _loadTimeout = Timer(timeout, () {
                           if (!mounted) return;
+                          _pullToRefresh?.endRefreshing();
                           setState(() => _error = 'Timed out');
                           _loadState(BrowserLoadState.failed);
                           _controller?.stopLoading();
@@ -592,9 +739,12 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
                       setState(() => _error = null);
                       _loadState(BrowserLoadState.loading);
                     },
-                    onProgressChanged: (c, p) =>
-                        setState(() => _progress = p / 100),
+                    onProgressChanged: (c, p) {
+                      if (p == 100) _pullToRefresh?.endRefreshing();
+                      setState(() => _progress = p / 100);
+                    },
                     onLoadStop: (c, url) async {
+                      _pullToRefresh?.endRefreshing();
                       _loadTimeout?.cancel();
                       // Rules are idempotent, so reapplying after navigation is safe.
                       await c.evaluateJavascript(source: script.source);
@@ -627,6 +777,7 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
                     onReceivedError: (c, request, error) {
                       if (request.isForMainFrame ?? false) {
                         _loadTimeout?.cancel();
+                        _pullToRefresh?.endRefreshing();
                         setState(() => _error = error.description);
                         _loadState(BrowserLoadState.failed);
                       }
@@ -635,6 +786,7 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
                       if ((request.isForMainFrame ?? false) &&
                           (response.statusCode ?? 0) >= 400) {
                         _loadTimeout?.cancel();
+                        _pullToRefresh?.endRefreshing();
                         setState(() => _error = 'HTTP ${response.statusCode}');
                         _loadState(BrowserLoadState.failed);
                       }
@@ -712,6 +864,7 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
           : null,
     );
     if (mounted) {
+      setState(() {});
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('รายการบันทึกอัปเดตแล้ว')));
@@ -735,6 +888,7 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
   }
 
   Future<void> _setFullscreen(bool on) async {
+    if (mounted) setState(() => _fullscreen = on);
     if (TvRemoteLink.instance.isTv) {
       await TvRemoteLink.channel.invokeMethod('fullscreen', {'active': on});
     }

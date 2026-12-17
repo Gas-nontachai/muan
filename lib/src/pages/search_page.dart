@@ -1,10 +1,12 @@
 import '../core/media_playback.dart';
+import '../theme/theme.dart';
 
 import 'package:flutter/material.dart';
 
 import '../core/catalog.dart';
 import '../core/settings.dart';
 import 'browser_page.dart';
+import '../widgets/browser_navigation_buttons.dart';
 
 // shortcut: results stay in source WebViews, replace when verified parsers are available.
 class SearchPage extends StatefulWidget {
@@ -23,6 +25,25 @@ class SearchPage extends StatefulWidget {
 }
 
 class _SearchPageState extends State<SearchPage> {
+  late final _search = TextEditingController(text: widget.query);
+  late String _query = widget.query;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _submit(String value) {
+    final query = value.trim();
+    if (query.isEmpty || query == _query) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _query = query;
+      _states.updateAll((_, _) => BrowserLoadState.loading);
+    });
+  }
+
   late final List<Site> _sites = widget.catalog.sites
       .where((site) => site.search != null)
       .toList();
@@ -68,35 +89,35 @@ class _SearchPageState extends State<SearchPage> {
             appBar: pip
                 ? null
                 : AppBar(
-                    title: Text('ผลค้นหา: ${widget.query}'),
+                    leadingWidth: BrowserNavigationButtons.width,
+                    leading: BrowserNavigationButtons(
+                      onBack: () => Navigator.of(context).maybePop(),
+                      onHome: () =>
+                          Navigator.of(context)
+                              .popUntil((route) => route.isFirst),
+                    ),
+                    title: TextField(
+                      key: const ValueKey('search-query'),
+                      controller: _search,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: _submit,
+                      decoration: InputDecoration(
+                        hintText: 'ค้นหาชื่อเรื่อง',
+                        isDense: true,
+                        suffixIcon: IconButton(
+                          tooltip: 'ค้นหา',
+                          icon: const Icon(Icons.search),
+                          onPressed: () => _submit(_search.text),
+                        ),
+                      ),
+                    ),
                     actions: [
                       IconButton(
-                        tooltip: 'Filter',
+                        tooltip: 'เลือกแหล่งค้นหา',
                         icon: const Icon(Icons.filter_list),
                         onPressed: _showFilters,
                       ),
                     ],
-                    bottom: PreferredSize(
-                      preferredSize: Size.fromHeight(sites.isEmpty ? 0 : 48),
-                      child: sites.isEmpty
-                          ? const SizedBox.shrink()
-                          : TabBar(
-                              isScrollable: true,
-                              tabs: [
-                                for (final site in sites)
-                                  Tab(
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        _statusIcon(_states[site.id]!),
-                                        const SizedBox(width: 8),
-                                        Text(site.name),
-                                      ],
-                                    ),
-                                  ),
-                              ],
-                            ),
-                    ),
                   ),
             body: sites.isEmpty
                 ? const Center(child: Text('เลือกเว็บเพื่อค้นหา'))
@@ -105,11 +126,30 @@ class _SearchPageState extends State<SearchPage> {
                     builder: (context, _) {
                       final activeSite = sites[tabs.index];
                       return BrowserPage(
-                        key: ValueKey(activeSite.id),
+                        key: ValueKey((activeSite.id, _query)),
+                        compact: true,
+                        toolbarTitle: TabBar(
+                          isScrollable: true,
+                          tabAlignment: TabAlignment.start,
+                          indicatorColor: Palette.iconBackground,
+                          tabs: [
+                            for (final site in sites)
+                              Tab(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _statusIcon(_states[site.id]!),
+                                    const SizedBox(width: 8),
+                                    Text(site.name),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
                         site: activeSite,
                         catalog: widget.catalog,
                         settings: widget.settings,
-                        initialUrl: buildSearchUri(activeSite, widget.query),
+                        initialUrl: buildSearchUri(activeSite, _query),
                         loadTimeout: const Duration(seconds: 12),
                         onLoadStateChanged: (state) {
                           if (_states[activeSite.id] != state && mounted) {
