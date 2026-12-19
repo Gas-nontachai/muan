@@ -80,8 +80,12 @@ class PlaybackService : Service() {
             }
         }
     }
-    private val noisy = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) { PlaybackService.controller?.get()?.command("pause") }
+    private val playbackEvents = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val target = PlaybackService.controller?.get() ?: return
+            if (intent.action == Intent.ACTION_SCREEN_OFF) target.screenOff()
+            else target.command("pause")
+        }
     }
     override fun onCreate() {
         super.onCreate()
@@ -98,8 +102,11 @@ class PlaybackService : Service() {
             })
             isActive = true
         }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), RECEIVER_NOT_EXPORTED)
-        else registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY).apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(playbackEvents, filter, RECEIVER_NOT_EXPORTED)
+        else registerReceiver(playbackEvents, filter)
         update(JSONObject(), false)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -150,7 +157,7 @@ class PlaybackService : Service() {
     override fun onDestroy() {
         artworkWorker.shutdownNow()
         main.removeCallbacksAndMessages(null)
-        unregisterReceiver(noisy)
+        unregisterReceiver(playbackEvents)
         session.release()
         instance = null
         super.onDestroy()

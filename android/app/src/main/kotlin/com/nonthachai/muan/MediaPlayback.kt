@@ -163,10 +163,22 @@ class MediaPlayback(private val activity: MainActivity, private val channel: Met
         main.postDelayed({ activity.moveTaskToBack(true) }, 250)
     }
     fun started() { foreground = true; audioOnly = false; pipParams() }
+    fun screenOff() {
+        if (owner == null || audioOnly) return
+        audioOnly = true
+        web.get()?.let { target ->
+            target.evaluateJavascript("window.__mvMedia?.screenOff($playing); void 0", null)
+            target.webChromeClient?.onHideCustomView()
+        }
+        pipParams()
+    }
     fun stopped() {
         foreground = false
         if (!supported) return
-        if (!(activity.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive && playing) audioOnly = true
+        if (owner != null && !activity.getSystemService(android.os.PowerManager::class.java).isInteractive) {
+            screenOff()
+            return
+        }
         // Recents can stop the activity while playback must continue for the next app switch.
         val awaitingPip = Build.VERSION.SDK_INT >= 31 && owner != null && playing && canPip &&
             !activity.isFinishing && activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)

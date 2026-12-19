@@ -390,9 +390,10 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
         await _goBack();
       },
       child: Scaffold(
-        bottomNavigationBar: MediaPlayback.instance.value || _fullscreen
-            ? null
-            : TvRemoteLink.instance.isTv
+        bottomNavigationBar:
+            !MediaPlayback.instance.value &&
+                !_fullscreen &&
+                TvRemoteLink.instance.isTv
             ? SafeArea(
                 child: Row(
                   children: [
@@ -418,34 +419,7 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
                   ],
                 ),
               )
-            : SafeArea(
-                top: false,
-                child: SizedBox(
-                  height: 48,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextButton.icon(
-                          onPressed: _canGoBack
-                              ? () => _controller?.goBack()
-                              : null,
-                          icon: const Icon(Icons.arrow_back, size: 20),
-                          label: const Text('ย้อนกลับ'),
-                        ),
-                      ),
-                      Expanded(
-                        child: TextButton.icon(
-                          onPressed: _canGoForward
-                              ? () => _controller?.goForward()
-                              : null,
-                          icon: const Icon(Icons.arrow_forward, size: 20),
-                          label: const Text('เดินหน้า'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            : null,
         appBar: MediaPlayback.instance.value
             ? null
             : AppBar(

@@ -12,6 +12,8 @@
   let selected;
   let pipDimensions;
   let pipActive = false;
+  let fullscreenExit;
+  let playbackCommand = 0;
   let artworkImage;
   const spotify = location.hostname === 'open.spotify.com';
   const spotifyControls = new Map();
@@ -207,8 +209,27 @@
       if (pipActive && previousFrame !== selectedFrame) window.__mvMedia.pip(true);
       return selectedFrame ? frameStates.get(selectedFrame).state : local;
     },
+    async screenOff(resume) {
+      if (!document.fullscreenElement || fullscreenExit) return;
+      const el = media();
+      const command = playbackCommand;
+      // The native fullscreen view becomes hidden on lock, unlike the inline WebView.
+      fullscreenExit = document.exitFullscreen().catch(() => {});
+      await fullscreenExit;
+      fullscreenExit = undefined;
+      if (resume && command === playbackCommand && !document.fullscreenElement && el?.paused && !el.ended && media() === el) {
+        await el.play().catch(() => {});
+      }
+    },
     command(action) {
       if (!['play', 'pause', 'stop', 'next', 'previous'].includes(action)) return;
+      const command = ++playbackCommand;
+      if (action === 'play' && fullscreenExit) {
+        fullscreenExit.then(() => {
+          if (command === playbackCommand) window.__mvMedia.command(action);
+        });
+        return;
+      }
       const el = media();
       if (action === 'pause' || action === 'stop') {
         for (const item of mediaItems()) item.pause();
