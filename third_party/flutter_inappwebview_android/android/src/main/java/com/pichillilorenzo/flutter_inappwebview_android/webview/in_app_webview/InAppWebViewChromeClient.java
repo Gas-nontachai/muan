@@ -146,6 +146,9 @@ public class InAppWebViewChromeClient extends WebChromeClient implements PluginR
 
   @Override
   public void onHideCustomView() {
+    if (mCustomView == null) {
+      return;
+    }
     Activity activity = getActivity();
     if (activity == null) {
       return;

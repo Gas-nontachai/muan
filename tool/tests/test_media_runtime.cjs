@@ -513,3 +513,59 @@ test('Spotify updates artwork and notification metadata after skipping with now 
   api.command('next');
   assert.equal(dispatches, 1);
 });
+
+test('screen off leaves fullscreen and resumes the previously playing video', async () => {
+  const {env, video, api, stats} = fixture();
+  env.document.fullscreenElement = video;
+  env.document.exitFullscreen = async () => {
+    env.document.fullscreenElement = null;
+    video.paused = true;
+  };
+
+  await api.screenOff(true);
+
+  assert.equal(env.document.fullscreenElement, null);
+  assert.equal(video.paused, false);
+  assert.equal(stats().plays, 1);
+});
+
+test('screen off respects a paused video and a pause during fullscreen exit', async () => {
+  const {env, video, api, stats} = fixture();
+  env.document.fullscreenElement = video;
+  video.paused = true;
+  env.document.exitFullscreen = async () => { env.document.fullscreenElement = null; };
+  await api.screenOff(false);
+  assert.equal(video.paused, true);
+
+  env.document.fullscreenElement = video;
+  const transition = api.screenOff(true);
+  api.command('pause');
+  await transition;
+  assert.equal(video.paused, true);
+  assert.equal(stats().plays, 0);
+
+  api.command('play');
+  assert.equal(video.paused, false);
+});
+
+test('play from media controls waits for the fullscreen exit', async () => {
+  const {env, video, api, stats} = fixture();
+  env.document.fullscreenElement = video;
+  video.paused = true;
+  let finishExit;
+  env.document.exitFullscreen = () => new Promise(resolve => {
+    finishExit = () => {
+      env.document.fullscreenElement = null;
+      resolve();
+    };
+  });
+
+  const transition = api.screenOff(false);
+  api.command('play');
+  assert.equal(stats().plays, 0);
+  finishExit();
+  await transition;
+
+  assert.equal(video.paused, false);
+  assert.equal(stats().plays, 1);
+});
