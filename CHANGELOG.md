@@ -6,6 +6,12 @@ Historical summaries below are based on changes between Git tags, not device-tes
 
 ## [Unreleased]
 
+## [1.2.9] - 2026-12-19
+
+### Fixed
+- Screen-off playback support for continued media playback
+  when the device is locked.
+
 ## [1.2.8] - 2026-12-18
 
 ### Added
