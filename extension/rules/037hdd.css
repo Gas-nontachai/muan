@@ -2,6 +2,7 @@
 #ads-popup,
 #ads-single,
 #ads,
-[id^="ads-"] {
+[id^="ads-"],
+div.c037-placement {
   display: none !important;
 }
