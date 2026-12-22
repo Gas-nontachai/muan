@@ -6,6 +6,11 @@ Historical summaries below are based on changes between Git tags, not device-tes
 
 ## [Unreleased]
 
+## [1.2.10]
+
+### Fixed
+- Hide 037HDD banners and pop-ups in the app and Chrome extension, including ads that reappear after the page loads.
+
 ## [1.2.9] - 2026-12-19
 
 ### Fixed
