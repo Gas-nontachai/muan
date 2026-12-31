@@ -64,6 +64,9 @@ class TvRemote(private val activity: Activity, private val channel: MethodChanne
     private var code = ""
     private var expires = 0L
     private var attempts = 0
+    private var pairingSocket: SSLSocket? = null
+    private var pairingId = ""
+    private var nextPairingPrompt = 0L
     private var approval: CountDownLatch? = null
     private var approved = false
     private var requestKey = ""
@@ -106,15 +109,25 @@ class TvRemote(private val activity: Activity, private val channel: MethodChanne
                     }
                     ready()
                 }
-                "pairing" -> {
+                "pairing" -> synchronized(this) {
                     check(isTv && foreground && server != null) { "TV receiver unavailable" }
-                    code = "%06d".format(java.util.Locale.US, random.nextInt(1_000_000))
-                    expires = android.os.SystemClock.elapsedRealtime() + 120_000
-                    attempts = 0
+                    check(pairingSocket == null && approval == null) { "Pairing in progress" }
+                    createCode()
                     result.success(mapOf("code" to code, "address" to localAddress(), "port" to PORT,
                         "fingerprint" to fingerprint(store.getCertificate(TLS_ALIAS) as X509Certificate).take(12)))
                 }
-                "endPairing" -> { expires = 0; approval?.countDown(); result.success(null) }
+                "endPairing" -> synchronized(this) {
+                    if (pairingSocket == null) { expires = 0; approval?.countDown() }
+                    result.success(null)
+                }
+                "cancelPairingPrompt" -> {
+                    synchronized(this) {
+                        if (pairingId == call.argument<String>("id") && approval == null) {
+                            pairingSocket?.let { clearPairingPrompt(it) }
+                        }
+                    }
+                    result.success(null)
+                }
                 "approve" -> {
                     if (call.argument<String>("id") == requestKey) {
                         approved = call.argument<Boolean>("allow") == true
@@ -143,7 +156,12 @@ class TvRemote(private val activity: Activity, private val channel: MethodChanne
                     } catch (e: Exception) {
                         val rejected = call.method == "send" && e is RemoteRejected
                         if (!rejected) synchronized(peerLock) { disconnect() }
-                        main.post { result.error(if (rejected) "rejected" else "remote", e.message ?: "Connection failed", null) }
+                        val errorCode = when {
+                            rejected -> "rejected"
+                            e is PairingRequired -> "pairing_required"
+                            else -> "remote"
+                        }
+                        main.post { result.error(errorCode, e.message ?: "Connection failed", null) }
                     }
                 }
                 else -> result.notImplemented()
@@ -160,8 +178,11 @@ class TvRemote(private val activity: Activity, private val channel: MethodChanne
     fun pause() {
         foreground = false
         generation++
-        expires = 0
-        approval?.countDown()
+        synchronized(this) {
+            pairingSocket?.let { clearPairingPrompt(it) }
+            expires = 0
+            approval?.countDown()
+        }
         runCatching { server?.close() }; server = null
         synchronized(sockets) { sockets.toList().forEach { runCatching { it.close() } } }
         registration?.let { runCatching { nsd.unregisterService(it) } }; registration = null
@@ -199,6 +220,61 @@ class TvRemote(private val activity: Activity, private val channel: MethodChanne
         }.apply { name = "movie-tv-listener"; isDaemon = true; start() }
     }
 
+    private fun createCode() {
+        code = "%06d".format(java.util.Locale.US, random.nextInt(1_000_000))
+        expires = android.os.SystemClock.elapsedRealtime() + 120_000
+        attempts = 0
+    }
+
+    @Synchronized private fun clearPairingPrompt(socket: SSLSocket) {
+        if (pairingSocket !== socket) return
+        val id = pairingId
+        pairingSocket = null
+        pairingId = ""
+        expires = 0
+        event("pairingPromptClosed", id)
+    }
+
+    private fun requestPairingPrompt(socket: SSLSocket, epoch: Int) {
+        val data = synchronized(this) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            require(foreground && epoch == generation && approval == null &&
+                pairingSocket == null && now >= expires && now >= nextPairingPrompt) {
+                "TV pairing is busy; try again shortly"
+            }
+            val identity = fingerprint(store.getCertificate(TLS_ALIAS) as X509Certificate).take(12)
+            createCode()
+            pairingSocket = socket
+            pairingId = secret()
+            nextPairingPrompt = now + 5_000
+            mapOf("id" to pairingId, "code" to code, "fingerprint" to identity)
+        }
+        val ready = CountDownLatch(1)
+        var shown = false
+        main.post {
+            if (synchronized(this) { pairingSocket === socket && data["id"] == pairingId }) {
+                channel.invokeMethod("showPairingPrompt", data, object : MethodChannel.Result {
+                    override fun success(result: Any?) { shown = result == true; ready.countDown() }
+                    override fun error(code: String, message: String?, details: Any?) { ready.countDown() }
+                    override fun notImplemented() { ready.countDown() }
+                })
+            } else ready.countDown()
+        }
+        main.postDelayed({
+            synchronized(this) {
+                if (data["id"] == pairingId) {
+                    clearPairingPrompt(socket)
+                    approval?.countDown()
+                }
+            }
+        }, 120_000)
+        if (!ready.await(5, TimeUnit.SECONDS) || !shown) {
+            clearPairingPrompt(socket)
+            error("TV screen is unavailable")
+        }
+        socket.soTimeout = 125_000
+    }
+
     private fun serve(socket: SSLSocket, epoch: Int) {
         try {
             socket.use {
@@ -214,13 +290,21 @@ class TvRemote(private val activity: Activity, private val channel: MethodChanne
                     try {
                         require(msg.optInt("v") == 1 && id >= 0) { "Unsupported protocol" }
                         when (msg.optString("type")) {
+                            "requestPairing" -> {
+                                requestPairingPrompt(socket, epoch)
+                                response.put("ok", true)
+                            }
                             "pair" -> {
                                 val latch = CountDownLatch(1)
                                 synchronized(this) {
                                     require(approval == null && android.os.SystemClock.elapsedRealtime() < expires && attempts < 5) { "Open pairing on TV" }
+                                    require(pairingSocket == null || pairingSocket === socket) { "TV pairing is busy" }
                                     attempts++
                                     require(constantEquals(msg.optString("code"), code)) { "Incorrect pairing code" }
                                     approved = false; approval = latch; requestKey = secret()
+                                }
+                                synchronized(this) {
+                                    if (pairingSocket === socket) event("pairingPromptClosed", pairingId)
                                 }
                                 event("pairRequest", mapOf("id" to requestKey,
                                     "name" to msg.optString("name", "Android").take(60),
@@ -235,7 +319,13 @@ class TvRemote(private val activity: Activity, private val channel: MethodChanne
                                     }
                                     activateController(socket)
                                     response.put("token", authenticated).put("ok", true)
-                                } finally { synchronized(this) { approval = null; approved = false } }
+                                } finally {
+                                    synchronized(this) {
+                                        approval = null
+                                        approved = false
+                                        clearPairingPrompt(socket)
+                                    }
+                                }
                             }
                             "auth" -> {
                                 val candidate = msg.optString("token")
@@ -273,7 +363,7 @@ class TvRemote(private val activity: Activity, private val channel: MethodChanne
         } catch (e: Exception) {
             if (e is SSLException) android.util.Log.w("MovieTvRemote", "TLS connection failed", e)
         }
-        finally { sockets.remove(socket) }
+        finally { clearPairingPrompt(socket); sockets.remove(socket) }
     }
 
     private fun connect(call: MethodCall): Map<String, Any> {
@@ -285,7 +375,7 @@ class TvRemote(private val activity: Activity, private val channel: MethodChanne
         require(address.isSiteLocalAddress || address.isLinkLocalAddress || address.isLoopbackAddress) { "Use a local TV address" }
         val known = paired
         val pairing = call.argument<Boolean>("pairing") == true
-        require(pairing || known != null) { "Pair with TV first" }
+        if (!pairing && known == null) throw PairingRequired()
         val pin = if (pairing) null else known!!.getString("pin")
         var actualPin = ""
         val trust = object : X509TrustManager {
@@ -303,15 +393,34 @@ class TvRemote(private val activity: Activity, private val channel: MethodChanne
         peer = socket
         socket.soTimeout = 70_000
         socket.connect(InetSocketAddress(address, port), 5000)
-        socket.startHandshake()
+        try {
+            socket.startHandshake()
+        } catch (e: SSLException) {
+            if (pin != null && actualPin.isNotEmpty() && !constantEquals(pin, actualPin)) throw PairingRequired()
+            throw e
+        }
         peerReader = BufferedReader(InputStreamReader(socket.inputStream, Charsets.UTF_8))
         peerPin = actualPin
         if (!pairing) {
-            exchange(JSONObject().put("type", "auth").put("token", known!!.getString("token")))
+            try {
+                exchange(JSONObject().put("type", "auth").put("token", known!!.getString("token")))
+            } catch (e: RemoteRejected) {
+                if (e.message == "Pair again on TV") throw PairingRequired()
+                throw e
+            }
             socket.soTimeout = 12_000
+        } else if (call.argument<Boolean>("requestPin") == true) {
+            try {
+                exchange(JSONObject().put("type", "requestPairing"))
+            } catch (e: RemoteRejected) {
+                if (e.message != "Unsupported request") throw e
+                return mapOf("manualPairing" to true, "fingerprint" to actualPin.take(12))
+            }
         }
         return mapOf("fingerprint" to actualPin.take(12), "paired" to !pairing, "name" to host)
     }
+
+    private class PairingRequired : Exception("Pair with TV first")
 
     private var peerPin = ""
     @Synchronized private fun activateController(socket: SSLSocket) {

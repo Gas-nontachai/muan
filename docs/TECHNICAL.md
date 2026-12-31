@@ -277,15 +277,16 @@ The same app supports Android phones and Android TV / Google TV. TV mode is
 detected from Android device features, not the screen width. Install the TV APK
 from Releases for ARM TVs; the universal APK also supports x86_64.
 
-1. Open Muan on TV. Select the phone icon (**จับคู่มือถือ**) to display a
-   six-digit pairing code (valid for two minutes), local address and identity number.
-2. On an Android phone on the same Wi-Fi, select **เชื่อมต่อ TV**. Pick the TV
-   or enter its IP address (port 47831). Choose pairing when prompted.
-3. Compare the identity number on both screens, enter the six-digit code, and
-   approve on TV only if the identity numbers match. Pairing replaces the previous
-   controller; TV can revoke it from the same page.
-4. Open a supported page on the phone and select **เปิดบน TV**. TV loads the URL
-   itself, with its own cookies and website storage. After TV accepts the URL, the
+1. Open Muan on TV. On an Android phone on the same Wi-Fi, select
+   **เปิดบน TV** from a supported page or open **เชื่อมต่อ TV** from the app.
+2. Select the TV or enter its IP address (port 47831). If pairing is needed, the
+   TV displays a six-digit PIN valid for two minutes. On an older TV app, open
+   **จับคู่มือถือ** on the TV to display the PIN.
+3. Compare the identity numbers on both screens, enter the PIN, and approve on
+   TV if the identity numbers match. Pairing replaces the previous controller.
+   You can revoke it from **จับคู่มือถือ** on TV.
+4. When started from **เปิดบน TV**, Muan sends the URL after connecting. The TV
+   loads it with its own cookies and website storage. After the TV accepts the URL, the
    source WebView on the phone is disposed to stop playback in all frames. The phone
    becomes a remote; use the touchpad to move the TV cursor and tap to click.
    Returning to the phone page shows a receipt and an explicit button to reopen it

@@ -13,7 +13,9 @@ String remoteError(Object error) => switch (error) {
 };
 
 class TvRemotePage extends StatefulWidget {
-  const TvRemotePage({super.key});
+  const TvRemotePage({super.key, this.onConnected});
+
+  final Future<bool> Function()? onConnected;
   @override
   State<TvRemotePage> createState() => _TvRemotePageState();
 }
@@ -124,33 +126,23 @@ class _TvRemotePageState extends State<TvRemotePage> {
       _searching = false;
       _connectingName = name ?? host;
     });
+    final route = ModalRoute.of(context);
     await _run(() async {
       try {
         await link.connect(host, port);
-      } catch (_) {
+      } on PlatformException catch (error) {
+        if (error.code != 'pairing_required') rethrow;
         if (!mounted) return;
-        final pair = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('จับคู่ TV'),
-            content: const Text(
-              'เปิด “จับคู่มือถือ” บน TV ก่อน หากเคยจับคู่แล้วแต่เชื่อมต่อไม่ได้ ให้ตรวจว่าแอปบน TV ยังเปิดอยู่',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('ยกเลิก'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('จับคู่ใหม่'),
-              ),
-            ],
-          ),
+        final manualPairing = await link.connect(
+          host,
+          port,
+          pairing: true,
+          requestPin: true,
         );
-        if (pair != true) return;
-        await link.connect(host, port, pairing: true);
-        if (!mounted) return;
+        if (!mounted) {
+          await link.disconnect();
+          return;
+        }
         final code = TextEditingController();
         final entered = await showDialog<String>(
           context: context,
@@ -160,6 +152,8 @@ class _TvRemotePageState extends State<TvRemotePage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (manualPairing)
+                  const Text('เปิด “จับคู่มือถือ” บน TV เพื่อดูรหัส'),
                 Text('ตรวจเลขยืนยันให้ตรงกับ TV: ${link.fingerprint}'),
                 const SizedBox(height: 16),
                 TextField(
@@ -184,7 +178,7 @@ class _TvRemotePageState extends State<TvRemotePage> {
                 onPressed: () {
                   if (code.text.length == 6) Navigator.pop(context, code.text);
                 },
-                child: const Text('รอการยืนยันบน TV'),
+                child: const Text('ส่งรหัส'),
               ),
             ],
           ),
@@ -201,6 +195,12 @@ class _TvRemotePageState extends State<TvRemotePage> {
           );
         }
         await link.pair(entered);
+      }
+      final onConnected = widget.onConnected;
+      if (onConnected != null && route?.isActive == true && link.connected) {
+        if (!await onConnected() && mounted && route?.isCurrent == true) {
+          Navigator.pop(context);
+        }
       }
     });
     if (mounted) {

@@ -217,9 +217,16 @@ void main() {
       },
     );
   }
-  for (final accepted in [true, false]) {
+  for (final (connection, accepted) in [
+    ('connected', true),
+    ('connected', false),
+    ('reconnect', true),
+    ('reconnect', false),
+    ('pair', true),
+    ('cancel', false),
+  ]) {
     testWidgets(
-      'source WebView is disposed only after TV accepts page ($accepted)',
+      'source WebView is disposed only after TV accepts page ($connection, $accepted)',
       (tester) async {
         tester.view.physicalSize = const Size(1080, 2400);
         tester.view.devicePixelRatio = 3;
@@ -227,6 +234,7 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         SharedPreferences.setMockInitialValues({'block_ads_enabled': false});
         final mediaCalls = <String>[];
+        final opened = <String>[];
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(MediaPlayback.channel, (call) async {
               mediaCalls.add(call.method);
@@ -243,13 +251,25 @@ void main() {
         InAppWebViewPlatform.instance = platform;
         final link = TvRemoteLink.instance
           ..isTv = false
-          ..connected = true;
+          ..connected = connection == 'connected'
+          ..devices = [
+            {'name': 'Living room TV', 'host': '192.168.1.40', 'port': 47831},
+          ];
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(TvRemoteLink.channel, (call) async {
+              if (call.method == 'permission') return true;
+              if (call.method == 'connect') {
+                final pairing = (call.arguments as Map)['pairing'] == true;
+                if (connection == 'pair' && !pairing) {
+                  throw PlatformException(code: 'pairing_required');
+                }
+                return {'paired': !pairing, 'fingerprint': 'ABCDEF123456'};
+              }
               if (call.method == 'send') {
                 final command = (call.arguments as Map)['command'] as Map;
-                if (command['action'] == 'open' && !accepted) {
-                  throw PlatformException(code: 'remote');
+                if (command['action'] == 'open') {
+                  opened.add(command['url'] as String);
+                  if (!accepted) throw PlatformException(code: 'remote');
                 }
                 return {
                   'loadState': 'loading',
@@ -262,6 +282,7 @@ void main() {
         addTearDown(() {
           link.connected = false;
           link.browserOpen = false;
+          link.devices = [];
           if (previous != null) InAppWebViewPlatform.instance = previous;
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
               .setMockMethodCallHandler(TvRemoteLink.channel, null);
@@ -293,10 +314,32 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('เปิดบน TV'));
         await tester.pumpAndSettle();
+        State? picker;
+        if (connection == 'cancel') {
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+        } else if (connection != 'connected') {
+          picker = tester.state(find.byType(TvRemotePage));
+          await tester.tap(find.text('Living room TV'));
+          if (connection == 'pair') {
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 300));
+            await tester.enterText(find.byType(TextField), '123456');
+            await tester.tap(find.text('ส่งรหัส'));
+          }
+          await tester.pumpAndSettle();
+        }
+        expect(
+          opened,
+          connection == 'cancel' ? [] : ['https://www.037-hdd.com/movie-test/'],
+        );
         expect(platform.views.first.disposed, accepted);
         expect(mediaCalls.contains("detach"), accepted);
         if (accepted) {
           expect(find.byType(TvRemotePage), findsOneWidget);
+          if (picker != null) {
+            expect(tester.state(find.byType(TvRemotePage)), same(picker));
+          }
           await tester.pageBack();
           await tester.pumpAndSettle();
           expect(
@@ -314,8 +357,9 @@ void main() {
           expect(find.byKey(const ValueKey('source-webview')), findsOneWidget);
           expect(find.byType(TvRemotePage), findsNothing);
         }
+        await link.disconnect();
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
       },
     );
   }
