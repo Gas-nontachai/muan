@@ -13,9 +13,9 @@ String remoteError(Object error) => switch (error) {
 };
 
 class TvRemotePage extends StatefulWidget {
-  const TvRemotePage({super.key, this.returnOnConnect = false});
+  const TvRemotePage({super.key, this.onConnected});
 
-  final bool returnOnConnect;
+  final Future<bool> Function()? onConnected;
   @override
   State<TvRemotePage> createState() => _TvRemotePageState();
 }
@@ -126,6 +126,7 @@ class _TvRemotePageState extends State<TvRemotePage> {
       _searching = false;
       _connectingName = name ?? host;
     });
+    final route = ModalRoute.of(context);
     await _run(() async {
       try {
         await link.connect(host, port);
@@ -195,11 +196,13 @@ class _TvRemotePageState extends State<TvRemotePage> {
         }
         await link.pair(entered);
       }
+      final onConnected = widget.onConnected;
+      if (onConnected != null && route?.isActive == true && link.connected) {
+        if (!await onConnected() && mounted && route?.isCurrent == true) {
+          Navigator.pop(context);
+        }
+      }
     });
-    if (mounted && widget.returnOnConnect && link.connected) {
-      Navigator.pop(context);
-      return;
-    }
     if (mounted) {
       setState(() {
         _connectingName = null;

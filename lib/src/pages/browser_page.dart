@@ -266,41 +266,46 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
   }
 
   Future<void> _sendToTv() async {
-    final link = TvRemoteLink.instance;
-    if (!link.connected) {
+    if (!TvRemoteLink.instance.connected) {
       await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => const TvRemotePage(returnOnConnect: true),
-        ),
+        MaterialPageRoute(builder: (_) => TvRemotePage(onConnected: _openOnTv)),
       );
+      return;
     }
-    if (!mounted || !link.connected) return;
-    final url = await _controller?.getUrl();
-    if (url == null) return;
+    if (await _openOnTv() && mounted) {
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const TvRemotePage()));
+    }
+  }
+
+  Future<bool> _openOnTv() async {
+    final link = TvRemoteLink.instance;
+    if (!mounted || !link.connected) return false;
     try {
+      final url = await _controller?.getUrl();
+      if (url == null || !mounted) return false;
       validateRemoteCommand({
         'action': 'open',
         'url': url.toString(),
       }, widget.catalog);
       await link.send({'action': 'open', 'url': url.toString()});
-      if (mounted) {
-        if (_supportsMedia) await MediaPlayback.instance.detach(_mediaOwner);
-        if (!mounted) return;
-        // Disposing the source WebView stops media even inside cross-origin frames.
-        setState(() {
-          _resumeUrl = url.uriValue;
-          _playingOnTv = true;
-          _controller = null;
-          _progress = 1;
-        });
-        Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const TvRemotePage()));
-      }
+      if (!mounted) return false;
+      if (_supportsMedia) await MediaPlayback.instance.detach(_mediaOwner);
+      if (!mounted) return false;
+      // Disposing the source WebView stops media even inside cross-origin frames.
+      setState(() {
+        _resumeUrl = url.uriValue;
+        _playingOnTv = true;
+        _controller = null;
+        _progress = 1;
+      });
+      return true;
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(remoteError(e))));
       }
+      return false;
     }
   }
 
