@@ -6,6 +6,14 @@ Historical summaries below are based on changes between Git tags, not device-tes
 
 ## [Unreleased]
 
+## [1.2.11] - 2026-12-31
+
+### Added
+- Add secure TV pairing and confirmation for TV remote control.
+
+### Changed
+- Improve TV discovery, connection handling, remote controls and browser handoff.
+
 ## [1.2.10]
 
 ### Fixed
