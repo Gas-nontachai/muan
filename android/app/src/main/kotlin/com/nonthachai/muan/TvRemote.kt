@@ -319,7 +319,13 @@ class TvRemote(private val activity: Activity, private val channel: MethodChanne
                                     }
                                     activateController(socket)
                                     response.put("token", authenticated).put("ok", true)
-                                } finally { synchronized(this) { approval = null; approved = false } }
+                                } finally {
+                                    synchronized(this) {
+                                        approval = null
+                                        approved = false
+                                        clearPairingPrompt(socket)
+                                    }
+                                }
                             }
                             "auth" -> {
                                 val candidate = msg.optString("token")
