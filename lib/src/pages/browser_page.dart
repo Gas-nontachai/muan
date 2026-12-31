@@ -268,8 +268,11 @@ class _BrowserPageState extends State<BrowserPage> with RouteAware {
   Future<void> _sendToTv() async {
     final link = TvRemoteLink.instance;
     if (!link.connected) {
-      await Navigator.of(context)
-          .push(MaterialPageRoute(builder: (_) => const TvRemotePage()));
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => const TvRemotePage(returnOnConnect: true),
+        ),
+      );
     }
     if (!mounted || !link.connected) return;
     final url = await _controller?.getUrl();

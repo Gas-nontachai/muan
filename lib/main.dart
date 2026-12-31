@@ -41,6 +41,8 @@ class MainApp extends StatefulWidget {
 class _MainAppState extends State<MainApp> {
   final link = TvRemoteLink.instance;
   final _homeKey = GlobalKey<HomePageState>();
+  DialogRoute<void>? _pairingPrompt;
+  String? _pairingPromptId;
   late final ShortcutNavigator _shortcutNavigator;
   late final AppShortcuts _shortcuts;
   late final SharedLinks _sharedLinks;
@@ -63,6 +65,8 @@ class _MainAppState extends State<MainApp> {
     unawaited(_shortcuts.initialize());
     link.onCommand = _command;
     link.onPairRequest = _approve;
+    link.onShowPairingPrompt = _showPairingPrompt;
+    link.onClosePairingPrompt = _closePairingPrompt;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _shortcutNavigator.ready();
@@ -80,6 +84,8 @@ class _MainAppState extends State<MainApp> {
     _shortcutNavigator.dispose();
     link.onCommand = null;
     link.onPairRequest = null;
+    link.onShowPairingPrompt = null;
+    link.onClosePairingPrompt = null;
     super.dispose();
   }
 
@@ -112,6 +118,60 @@ class _MainAppState extends State<MainApp> {
       ),
     );
     await WidgetsBinding.instance.endOfFrame;
+  }
+
+  bool _showPairingPrompt(Map<String, dynamic> data) {
+    final nav = link.navigatorKey.currentState;
+    final context = link.navigatorKey.currentContext;
+    if (nav == null || context == null || _pairingPrompt != null) return false;
+    final id = data['id'] as String;
+    final route = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('จับคู่มือถือกับ TV'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('กรอกรหัสนี้บนมือถือ · รหัสใช้ได้ 2 นาที'),
+            Text(
+              data['code'] as String,
+              style: Theme.of(context).textTheme.displayMedium,
+            ),
+            Text('เลขยืนยัน: ${data['fingerprint']}'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context),
+            child: const Text('ยกเลิก'),
+          ),
+        ],
+      ),
+    );
+    _pairingPrompt = route;
+    _pairingPromptId = id;
+    unawaited(
+      nav.push(route).then((_) async {
+        if (_pairingPrompt != route) return;
+        _pairingPrompt = null;
+        _pairingPromptId = null;
+        await TvRemoteLink.channel.invokeMethod<void>('cancelPairingPrompt', {
+          'id': id,
+        });
+      }),
+    );
+    return true;
+  }
+
+  void _closePairingPrompt(String id) {
+    final route = _pairingPrompt;
+    if (_pairingPromptId != id || route == null) return;
+    _pairingPrompt = null;
+    _pairingPromptId = null;
+    if (route.isActive) route.navigator?.removeRoute(route);
   }
 
   Future<bool> _approve(Map<String, dynamic> data) async {

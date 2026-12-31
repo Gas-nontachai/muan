@@ -69,6 +69,8 @@ class TvRemoteLink extends ChangeNotifier {
   Map<String, dynamic>? pairing;
   Future<Map<String, dynamic>> Function(Map<String, dynamic>)? onCommand;
   Future<bool> Function(Map<String, dynamic>)? onPairRequest;
+  bool Function(Map<String, dynamic>)? onShowPairingPrompt;
+  void Function(String)? onClosePairingPrompt;
   Timer? _heartbeat;
 
   Future<void> initialize() async {
@@ -83,6 +85,13 @@ class TvRemoteLink extends ChangeNotifier {
           } on FormatException catch (e) {
             throw PlatformException(code: 'invalid', message: e.message);
           }
+        case 'showPairingPrompt':
+          return onShowPairingPrompt?.call(
+                Map<String, dynamic>.from(call.arguments as Map),
+              ) ??
+              false;
+        case 'pairingPromptClosed':
+          onClosePairingPrompt?.call(call.arguments as String);
         case 'pairRequest':
           final data = Map<String, dynamic>.from(call.arguments as Map);
           final allow = await onPairRequest?.call(data) ?? false;
@@ -152,10 +161,11 @@ class TvRemoteLink extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> connect(
+  Future<bool> connect(
     String address,
     int targetPort, {
     bool pairing = false,
+    bool requestPin = false,
   }) async {
     await permission();
     _heartbeat?.cancel();
@@ -166,12 +176,14 @@ class TvRemoteLink extends ChangeNotifier {
       'host': address,
       'port': targetPort,
       'pairing': pairing,
+      if (requestPin) 'requestPin': true,
     });
     fingerprint = result?['fingerprint'] as String?;
     connected = result?['paired'] == true;
     error = null;
     if (connected) _startHeartbeat();
     notifyListeners();
+    return result?['manualPairing'] == true;
   }
 
   Future<void> pair(String code) async {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muan/src/core/tv_remote.dart';
 import 'package:muan/src/pages/tv_remote_page.dart';
@@ -81,6 +82,53 @@ void main() {
     expect(tester.takeException(), isNull);
     await close(tester);
   });
+
+  for (final manualPairing in [false, true]) {
+    testWidgets('selecting a TV requests its PIN (manual: $manualPairing)', (
+      tester,
+    ) async {
+      final connects = <Map<Object?, Object?>>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(TvRemoteLink.channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'permission') return true;
+        if (call.method == 'connect') {
+          final args = call.arguments as Map<Object?, Object?>;
+          connects.add(args);
+          if (args['pairing'] == false) {
+            throw PlatformException(code: 'pairing_required');
+          }
+          return {
+            'fingerprint': 'ABCDEF123456',
+            'manualPairing': manualPairing,
+          };
+        }
+        return null;
+      });
+      link.devices = [
+        {'name': 'Living room TV', 'host': '192.168.1.40', 'port': 47831},
+      ];
+
+      await open(tester);
+      await tester.tap(find.text('Living room TV'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(connects.map((args) => args['requestPin']), [null, true]);
+      expect(find.text('กรอกรหัสจาก TV'), findsOneWidget);
+      expect(
+        find.text('เปิด “จับคู่มือถือ” บน TV เพื่อดูรหัส'),
+        manualPairing ? findsOneWidget : findsNothing,
+      );
+
+      await tester.tap(find.text('ยกเลิก'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(calls, contains('disconnect'));
+      expect(calls, isNot(contains('pair')));
+      await close(tester);
+    });
+  }
 
   testWidgets('permission denial offers Settings and does not search', (
     tester,
